@@ -30,7 +30,8 @@ expiration = 15      # minutes d'inactivité avant une nouvelle conversation
 suite = 6.0          # secondes de réécoute après chaque réponse (0 = désactivé)
 
 [retour]
-notifications = true # écoute, réflexion, réponse
+visuel = true        # réacteur animé en bas de l'écran
+notifications = true # utilisées seulement quand le réacteur est désactivé ou indisponible
 sons = true          # bips de début et de fin d'écoute
 
 [raccourci]

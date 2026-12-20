@@ -25,12 +25,20 @@ def preparer_log():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", handlers=[fichier])
 
 
-def entendre(reglages, arret, attente, retour, titre="Je t'écoute"):
+def entendre(reglages, arret, attente, retour, question=""):
     """Texte de la phrase, ou None si personne n'a parlé."""
-    retour.notifier(titre)
+    if question:
+        retour.etat("confirmation", "Confirmation", question)
+    else:
+        retour.etat("ecoute", "Je t'écoute")
     retour.bip(880)
     transcripteur = Transcripteur(reglages["transcription"])
-    audio = ecoute.ecouter({**reglages["ecoute"], "attente": attente}, arret, transcripteur.ajouter)
+
+    def au_fil(trame):
+        transcripteur.ajouter(trame)
+        retour.micro(trame)
+
+    audio = ecoute.ecouter({**reglages["ecoute"], "attente": attente}, arret, au_fil)
     retour.bip(440)
     debut = time.monotonic()
     texte = transcripteur.fin()
@@ -44,6 +52,7 @@ def demander_accord(voix, reglages, arret, retour, outil, entree, lus):
         return raison
     question = f"{confirmation.decrire(outil, entree, lus)}. Je le fais ?"
     accord = None
+    retour.etat("confirmation", "Confirmation", question)
     for phrase in (question, "Je n'ai pas compris. Oui ou non ?"):
         voix.dire(phrase)
         voix.attendre()
@@ -54,6 +63,8 @@ def demander_accord(voix, reglages, arret, retour, outil, entree, lus):
         accord = confirmation.comprendre(reponse)
         if accord is not None:
             break
+    if not arret.is_set():
+        retour.etat("reflexion", "Je réfléchis")
     log.info("confirmation %s : %s -> %s", outil, question, accord)
     return None if accord else "L'utilisateur n'a pas confirmé. Ne réessaie pas."
 
@@ -61,9 +72,9 @@ def demander_accord(voix, reglages, arret, retour, outil, entree, lus):
 def repondre(demande, cerveau, reglages, arret, retour):
     """Pose la demande à Claude et lit la réponse pendant qu'elle arrive. Rend le cerveau à garder."""
     debut = time.monotonic()
-    voix = Voix(reglages["voix"], arret)
+    voix = Voix(reglages["voix"], arret, retour.voix)
     recu = []
-    retour.notifier("Je réfléchis", demande)
+    retour.etat("reflexion", "Je réfléchis", demande)
 
     def essayer(c):
         decoupeur = Decoupeur()
@@ -98,7 +109,7 @@ def repondre(demande, cerveau, reglages, arret, retour):
         recu.append(EXCUSE)
         voix.dire(recu[-1])
     if not arret.is_set():
-        retour.notifier("EVE", "".join(recu))
+        retour.etat("reponse", "EVE", "".join(recu))
     voix.finir()
     if voix.premier_son:
         log.info("premier mot après %.2f s", voix.premier_son - debut)
@@ -118,9 +129,10 @@ def converser(reglages, arret):
         cerveau = nouveau_cerveau(reglages, session.lire(reglages["conversation"]["expiration"]))
     except ErreurClaude as e:
         log.error("claude : %s", e)
-        voix = Voix(reglages["voix"], arret)
+        voix = Voix(reglages["voix"], arret, retour.voix)
         voix.dire(EXCUSE)
         voix.finir()
+        retour.fermer()
         return
     try:
         while attente > 0:
@@ -136,7 +148,7 @@ def converser(reglages, arret):
                 session.oublier()
                 cerveau.fermer()
                 cerveau = nouveau_cerveau(reglages, None)
-                voix = Voix(reglages["voix"], arret)
+                voix = Voix(reglages["voix"], arret, retour.voix)
                 voix.dire("D'accord, on repart de zéro.")
                 voix.finir()
             else:
@@ -146,11 +158,13 @@ def converser(reglages, arret):
             attente = reglages["conversation"]["suite"]
     finally:
         cerveau.fermer()
+        retour.fermer()
 
 
 def main():
     arret = threading.Event()
-    signal.signal(signal.SIGUSR1, lambda *_: arret.set())
+    # Dans un fil à part : un signal reçu pendant arret.clear() bloquerait sinon sur son verrou.
+    signal.signal(signal.SIGUSR1, lambda *_: threading.Thread(target=arret.set).start())
     garde = verrou.prendre()
     if garde is None:
         return

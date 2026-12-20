@@ -23,6 +23,16 @@ Il faut Fedora avec GNOME, et Claude Code déjà connecté à ton compte. Les se
 
 Toute action qui modifie un service est annoncée à voix haute et attend ton « oui ». Cette annonce est construite par le programme à partir de l'action réelle. Sans réponse claire, rien n'est fait.
 
+## Le réacteur
+
+Pendant l'utilisation, un réacteur animé flotte en bas de l'écran, au-dessus des fenêtres. Il ne prend ni la souris ni le clavier.
+
+- **Cyan** : EVE écoute, les barres suivent ta voix, puis la sienne quand elle répond.
+- **Or** : elle réfléchit.
+- **Orange** : elle attend ton « oui » ou ton « non ».
+
+Pour des notifications à la place : `visuel = false` dans la section `[retour]`.
+
 ## Régler
 
 Les réglages par défaut sont dans `config.toml`. Pour les changer, crée `~/.config/eve/config.toml` avec seulement les lignes voulues :

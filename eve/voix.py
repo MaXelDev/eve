@@ -37,10 +37,11 @@ def nettoyer(texte):
 class Voix(threading.Thread):
     """Lit les phrases reçues par `dire()` ; `finir()` attend la fin de la lecture."""
 
-    def __init__(self, reglages, arret):
+    def __init__(self, reglages, arret, au_son=lambda audio, taux, texte: None):
         super().__init__(daemon=True)
         self.modele = config.dossier("XDG_DATA_HOME", ".local/share") / reglages["modele"]
         self.arret = arret
+        self.au_son = au_son  # prévenu juste avant la lecture de chaque phrase
         self.phrases = queue.Queue()
         self.premier_son = None
         self.erreur = None
@@ -82,6 +83,7 @@ class Voix(threading.Thread):
                             stdin=subprocess.PIPE,
                         )
                         self.premier_son = self.premier_son or time.monotonic()
+                    self.au_son(son.audio_int16_bytes, son.sample_rate, texte)
                     self._jouer(lecteur, son.audio_int16_bytes)
             self._vider(lecteur)
         except BrokenPipeError:
