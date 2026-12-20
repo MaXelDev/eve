@@ -148,16 +148,33 @@ def en_cours(nom):
     return subprocess.run(["systemctl", "--user", "is-active", "-q", f"eve-agent-{nom}"]).returncode == 0
 
 
-def agent(nom, dossier, consigne):
-    """Lance un agent long dans un projet ou un dossier, avec sa consigne."""
+def preparer_agent(nom, dossier):
     nom = trouver_agent(nom)
     projets = {simple(d.name): d for d in (Path.home() / "CodeProject").glob("*/")}
-    proche = difflib.get_close_matches(simple(dossier), projets, 1, 0.75)
-    chemin = (projets[proche[0]] if proche else Path.home() / dossier.removeprefix("~/")).resolve()
+    autres = {simple(d.name): d for motif in ("*/*/", "*/") for d in Path.home().glob(motif) if not d.relative_to(Path.home()).parts[0].startswith(".")}
+    chemin = Path.home() / dossier.removeprefix("~/")
+    if not chemin.is_dir():
+        # Nom approximatif : un projet d'abord, sinon un dossier rangé un niveau plus bas.
+        for connus in (projets, autres):
+            if proche := difflib.get_close_matches(simple(Path(dossier).name), connus, 1, 0.75):
+                chemin = connus[proche[0]]
+                break
+    chemin = chemin.resolve()
     if not chemin.is_dir() or chemin == Path.home() or not chemin.is_relative_to(Path.home()):
         stop("Dossier introuvable. Projets : " + ", ".join(sorted(d.name for d in projets.values())))
     if en_cours(nom):
         stop(f"L'agent {nom} travaille déjà.")
+    return nom, chemin
+
+
+def verifier(nom, dossier):
+    """Vérifie qu'un agent long peut être lancé, sans le lancer."""
+    print(preparer_agent(nom, dossier)[1])
+
+
+def agent(nom, dossier, consigne):
+    """Lance un agent long dans un projet ou un dossier, avec sa consigne."""
+    nom, chemin = preparer_agent(nom, dossier)
     RAPPORTS.mkdir(parents=True, exist_ok=True)
     demande, rapport = RAPPORTS / f"{nom}.demande", RAPPORTS / f"{nom}.md"
     demande.write_text(consigne)
@@ -222,7 +239,7 @@ def maj():
     print("Fenêtre de mot de passe ouverte. Une notification préviendra à la fin.")
 
 
-ACTIONS = {f.__name__: f for f in (ouvrir, dossier, volume, luminosite, musique, minuteur, etat, agent, rapport, stopper, retenir, oublier, maj)}
+ACTIONS = {f.__name__: f for f in (ouvrir, dossier, volume, luminosite, musique, minuteur, etat, verifier, agent, rapport, stopper, retenir, oublier, maj)}
 
 
 def main(arguments):

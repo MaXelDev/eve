@@ -22,6 +22,22 @@ else .venv/bin/python -m pip install -q -r requirements.txt; fi
 # Téléchargement complet ou rien : un fichier coupé ne doit pas passer pour un modèle.
 telecharger() { [ -e "$2" ] || { echo "Téléchargement de $(basename "$2")…"; curl -fL --progress-bar -o "$2.part" "$1" && mv "$2.part" "$2"; }; }
 mkdir -p "$modeles"
+for modele in sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 sherpa-onnx-streaming-zipformer-fr-kroko-2025-08-06; do
+  if [ ! -d "$modeles/$modele" ]; then
+    telecharger "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$modele.tar.bz2" "$modeles/$modele.tar.bz2"
+    mkdir -p "$modeles/extraction"
+    tar xjf "$modeles/$modele.tar.bz2" -C "$modeles/extraction"
+    mv "$modeles/extraction/$modele" "$modeles/$modele"
+    rm "${modeles:?}/${modele:?}.tar.bz2"
+  fi
+done
+echo "Voix…"
+HF_HOME="$modeles/hf" .venv/bin/python - <<'PYTHON'
+from pocket_tts import TTSModel
+TTSModel.load_model(language="french").get_state_for_audio_prompt("estelle")
+PYTHON
+
+# Moteurs légers, utilisés en secours si les autres ne se chargent pas.
 vosk=vosk-model-small-fr-0.22
 if [ ! -d "$modeles/$vosk" ]; then
   telecharger "https://alphacephei.com/vosk/models/$vosk.zip" "$modeles/$vosk.zip"

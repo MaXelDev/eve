@@ -1,20 +1,31 @@
 # Réglages de l'assistant. Copie personnelle possible : ~/.config/eve/config.toml (prioritaire).
 [ecoute]
-silence = 0.8        # secondes de silence qui terminent la phrase
-attente = 6.0        # secondes sans parole avant d'abandonner
-duree_max = 30.0     # durée maximale d'une demande, en secondes
+silence = 0.8        # secondes de silence qui terminent une phrase complète
+hesitation = 2.2     # secondes laissées quand la phrase est en suspens (« ajoute un devoir pour… »)
+attente = 7.0        # secondes sans parole avant d'abandonner
+duree_max = 60.0     # durée maximale d'une demande, en secondes
 sensibilite = 3      # filtre de bruit : 0 (laisse tout passer) à 3 (strict)
 
-[transcription]
-moteur = "vosk"      # "vosk" (transcrit pendant que tu parles) ou "whisper" (demande : uv pip install pywhispercpp)
-modele_vosk = "vosk-model-small-fr-0.22"   # dans ~/.local/share/eve/
-modele_whisper = "ggml-base.bin"           # dans ~/.local/share/eve/
+[transcription]      # modèles dans ~/.local/share/eve/
+moteur = "parakeet"  # "parakeet" (le plus juste, 1,3 Go de mémoire) ou "vosk" (léger, moins juste)
+modele_parakeet = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
+modele_avis = "sherpa-onnx-streaming-zipformer-fr-kroko-2025-08-06"   # second avis ; "" pour s'en passer
+modele_vosk = "vosk-model-small-fr-0.22"
+# Mots favorisés à l'écoute, en plus du nom des agents. Ajoute ici ceux qu'elle entend mal.
+vocabulaire = [
+    "Claude Code", "Claude", "EVE", "Gmail", "Notion", "Drive", "Firefox", "Fedora", "Obsidian", "INSA",
+    "un TD", "un TP", "un CM", "quota", "téléchargements", "mets", "mets le", "mets la", "décale mon", "annule", "Ouais", "vas-y",
+]
 
-[voix]
-modele = "fr_FR-siwis-medium.onnx"         # dans ~/.local/share/eve/ ; autre voix : fr_FR-upmc-medium.onnx
+[voix]               # modèles dans ~/.local/share/eve/
+moteur = "pocket"    # "pocket" (naturelle, 0,9 Go de mémoire) ou "piper" (légère, plus robotique)
+modele_pocket = "french"
+voix_pocket = "estelle"
+modele_piper = "fr_FR-siwis-medium.onnx"
 
 [claude]
-modele = "haiku"
+modele = "sonnet"    # "haiku" consomme moins de quota, mais s'exprime moins bien
+effort = "low"       # réflexion avant de répondre : low, medium ou high (plus lent)
 delai_max = 180      # secondes avant d'abandonner une réponse
 # Connecteurs claude.ai bloqués, sauf si un agent actif s'en sert : évite des milliers de tokens.
 connecteurs_bloques = [
@@ -27,7 +38,7 @@ desactives = []      # par exemple ["gmail"]
 
 [conversation]
 expiration = 15      # minutes d'inactivité avant une nouvelle conversation
-suite = 6.0          # secondes de réécoute après chaque réponse (0 = désactivé)
+suite = 8.0          # secondes de réécoute après chaque réponse (0 = désactivé)
 
 [retour]
 visuel = true        # réacteur animé en bas de l'écran

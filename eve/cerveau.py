@@ -45,6 +45,7 @@ def commande(reglages, session, equipe):
     c += ["--permission-prompt-tool", "stdio", "--system-prompt", consignes(equipe)]
     c += ["--tools", "Agent,ToolSearch,Bash,WebSearch", "--agents", json.dumps(agents.definitions(equipe, reglages["modele"]))]
     c += ["--allowedTools", "Agent", "Bash(pc *)", "WebSearch", *(o for a in equipe for o in a.lecture)]
+    c += ["--effort", reglages["effort"]]
     if session:
         c += ["--resume", session]
     return c
@@ -60,6 +61,7 @@ class Cerveau:
         self.ecriture = {o for a in equipe for o in a.ecriture}
         self.lus = []  # résultats d'outils, pour nommer l'élément qu'une action modifie
         self.tampon = b""
+        self.en_cours = False  # une réponse interrompue reste à vider avant la question suivante
         espace = config.dossier("XDG_DATA_HOME", ".local/share") / "espace"
         espace.mkdir(parents=True, exist_ok=True)
         connecteurs = any(a.connecteur for a in equipe)
@@ -121,11 +123,19 @@ class Cerveau:
         None pour accepter une action d'écriture, ou la raison du refus.
         """
         self.echeance = time.monotonic() + self.delai_max
+        if self.en_cours:
+            for m in self._messages(arret):
+                if m.get("type") == "result":
+                    break
+                if m.get("type") == "control_request":
+                    self._autoriser(m, lambda *_: "L'utilisateur a interrompu.")
+        self.en_cours = True
         self._envoyer({"type": "user", "message": {"role": "user", "content": dater(demande)}})
         deja_parle = False
         for m in self._messages(arret):
             genre = m.get("type")
             if genre == "result":
+                self.en_cours = False
                 if m.get("is_error"):
                     raise ErreurClaude(str(m.get("result") or m.get("errors") or "erreur inconnue"))
                 self.session = m["session_id"]
@@ -145,6 +155,11 @@ class Cerveau:
                 elif e.get("delta", {}).get("type") == "text_delta":
                     deja_parle = True
                     texte(e["delta"]["text"])
+
+    def interrompre(self):
+        """Arrête la réponse en cours sans perdre la conversation."""
+        if self.en_cours:
+            self._envoyer({"type": "control_request", "request_id": "arret", "request": {"subtype": "interrupt"}})
 
     def _autoriser(self, message, confirmer):
         demande = message["request"]

@@ -8,24 +8,25 @@ Tu appuies sur Super+E, tu parles, EVE répond à voix haute. Rien ne tourne ent
 ./install.sh
 ```
 
-Il faut Fedora avec GNOME, et Claude Code déjà connecté à ton compte. Les services (Notion, Google Agenda, Gmail…) passent par les connecteurs de ton compte claude.ai. Le script peut être relancé sans risque ; `./uninstall.sh` fait l'inverse et demande avant de mettre tes données à la corbeille.
+Il faut Fedora avec GNOME, et Claude Code déjà connecté à ton compte. Les services (Notion, Google Agenda, Gmail…) passent par les connecteurs de ton compte claude.ai. Prévois environ 2,5 Go de disque pour les modèles et l'environnement Python, et 3 Go de mémoire libre pendant une conversation. Le script peut être relancé sans risque ; `./uninstall.sh` fait l'inverse et demande avant de mettre tes données à la corbeille.
 
 ## Utiliser
 
-- **Super+E** : EVE écoute, puis s'arrête seule au silence.
+- **Super+E** : EVE écoute, puis répond quand tu as fini. Si ta phrase est en suspens (« ajoute un devoir pour… »), elle te laisse le temps.
 - **Super+E pendant l'écoute** : termine la phrase tout de suite.
-- **Super+E pendant la réponse** : coupe tout.
-- Après chaque réponse, EVE réécoute 6 secondes : continue à parler sans raccourci.
+- **Super+E pendant la réponse** : lui coupe la parole, et elle t'écoute aussitôt. Sans rien dire, un nouvel appui la ferme.
+- « Merci, c'est tout » ou « stop » termine la conversation.
+- Après chaque réponse, EVE réécoute 8 secondes : continue à parler sans raccourci.
 - « Nouvelle conversation » repart de zéro. C'est automatique après 15 minutes.
 - « Lance le testeur sur NeXus » démarre un agent long à part, après ton « oui ». Une notification prévient à la fin ; « qu'a donné le testeur ? » lit le résultat.
 - « Combien il me reste de quota ? » donne le forfait Claude restant.
 - « Retiens que… » et « oublie que… » modifient la mémoire longue.
 
-Toute action qui modifie un service est annoncée à voix haute et attend ton « oui ». Cette annonce est construite par le programme à partir de l'action réelle. Sans réponse claire, rien n'est fait.
+Toute action qui modifie un service est annoncée à voix haute et attend ton accord : « oui », « ouais », « vas-y », « carrément », « pas de souci »… « Non, plutôt vendredi » la corrige, et elle te l'annonce à nouveau. Cette annonce est construite par le programme à partir de l'action réelle. Un « oui » doit être entendu par les deux modèles de transcription : au banc, 320 bruits seuls et 120 refus n'ont donné aucun faux « oui ». Sans réponse claire, rien n'est fait.
 
 ## Le réacteur
 
-Pendant l'utilisation, un réacteur animé flotte en bas de l'écran, au-dessus des fenêtres. Il ne prend ni la souris ni le clavier.
+Pendant l'utilisation, un réacteur animé flotte en bas de l'écran, au-dessus des fenêtres, sans aucun texte. Il ne prend ni la souris ni le clavier.
 
 - **Cyan** : EVE écoute, les barres suivent ta voix, puis la sienne quand elle répond.
 - **Or** : elle réfléchit.
@@ -42,7 +43,19 @@ Les réglages par défaut sont dans `config.toml`. Pour les changer, crée `~/.c
 silence = 1.2
 
 [claude]
-modele = "sonnet"
+modele = "haiku"
+```
+
+Si elle entend mal un nom propre, recopie la liste `vocabulaire` de `config.toml` dans ton fichier et ajoute-le.
+
+Sur un PC avec peu de mémoire, choisis les moteurs légers, moins justes et plus robotiques (environ 450 Mo au lieu de 2,2 Go) :
+
+```toml
+[transcription]
+moteur = "vosk"
+
+[voix]
+moteur = "piper"
 ```
 
 | Fichier | Contenu |
@@ -89,19 +102,32 @@ Pour un service sans connecteur (météo, ADE, TCL, n8n), ajoute plutôt une act
 - Ta voix est transcrite sur le PC. Le texte de la demande et ce que lisent les agents sont envoyés à Claude.
 - Les hooks et les règles de `~/.claude` ne s'appliquent qu'aux agents longs. Rien n'y est modifié.
 
+## Moteurs
+
+| Rôle | Modèle | Licence |
+|---|---|---|
+| Transcription | NVIDIA Parakeet TDT 0.6B v3, par sherpa-onnx | CC-BY 4.0 |
+| Second avis | Kroko, zipformer français | voir le README du modèle |
+| Voix | Kyutai Pocket TTS, voix « estelle » | CC-BY 4.0 |
+| Secours | Vosk et Piper | voir chaque projet |
+
+Mots faux sur 80 enregistrements publics de vraies personnes (FLEURS et LibriSpeech français) : 3 à 4 % avec Parakeet, 16 à 18 % avec Vosk.
+
+Demandes comprises par Claude, sur 160 phrases en voix de synthèse : 96 % au calme, 85 % avec un ventilateur fort, 88 % avec un brouhaha à 15 dB sous la voix et 78 % avec une télé au même niveau. Dans le bruit, un micro-casque aide beaucoup.
+
 ## Mesurer
 
 ```
 .venv/bin/python -m outils.mesurer 3
 ```
 
-Résultats du 20 décembre 2026 (Core i5-1340P, Haiku, trois essais chacun, réacteur affiché) :
+Résultats du 20 décembre 2026 (Core i5-1340P, Sonnet, trois essais chacun, réacteur affiché), pour la première demande d'une conversation, la plus lente :
 
 | | Sans agent (batterie) | Avec l'agent Notion (devoirs) |
 |---|---|---|
-| Transcription après la phrase | 0,07 à 0,11 s | 0,08 à 0,10 s |
-| Premier mot prononcé | 3,6 à 4,0 s | 1,1 à 1,9 s (« Je regarde. ») |
-| Réponse complète reçue | 3,7 à 4,0 s | 6,5 à 9,9 s |
-| Pic de mémoire | 379 Mo | 450 Mo |
+| Transcription après la phrase | 0 à 0,9 s | 0,3 à 0,5 s |
+| Puis premier mot prononcé | 3,1 à 3,3 s | 1,4 à 1,7 s (« Je regarde. ») |
+| Puis réponse complète reçue | 4,0 à 4,5 s | 13,4 à 15,3 s |
+| Pic de mémoire | 2,2 Go | 2,2 Go |
 
-Le réacteur seul : 34 Mo et 28 % d'un cœur.
+Le réacteur seul : 39 Mo et 27 % d'un cœur.

@@ -3,9 +3,9 @@
 
 Processus séparé, lancé par eve.retour avec le Python du système (GTK 3, Cairo).
 Reçoit une ligne JSON par événement et disparaît quand son entrée se ferme :
-  {"etat": "ecoute|reflexion|confirmation|reponse", "texte": "…"}
+  {"etat": "ecoute|reflexion|confirmation|reponse"}
   {"niveau": 0 à 100}                      volume du micro
-  {"voix": [0 à 100, …], "texte": "…"}     volume de la phrase lue, une valeur par 50 ms
+  {"voix": [0 à 100, …]}                   volume de ce qui va être lu, une valeur par 50 ms
 """
 import json
 import math
@@ -16,17 +16,17 @@ from math import cos, pi, sin
 
 import cairo
 
-LARGEUR, HAUTEUR = 460, 440
-CX, CY, RAYON = LARGEUR / 2, 165, 140
+LARGEUR, HAUTEUR = 330, 330
+CX, CY, RAYON = LARGEUR / 2, HAUTEUR / 2, 140
 PAS_VOIX = 0.05
 APPARITION, DISPARITION = 0.45, 0.35
-#        couleur,          vitesse, titre
+#        couleur,          vitesse
 ETATS = {
-    "ecoute": ((0.30, 0.85, 1.00), 0.6, "ÉCOUTE"),
-    "reflexion": ((1.00, 0.70, 0.22), 2.2, "ANALYSE"),
-    "parole": ((0.45, 0.92, 1.00), 1.0, "EVE"),
-    "confirmation": ((1.00, 0.40, 0.18), 0.8, "CONFIRMER ?"),
-    "reponse": ((0.45, 0.92, 1.00), 0.5, "EVE"),
+    "ecoute": ((0.30, 0.85, 1.00), 0.6),
+    "reflexion": ((1.00, 0.70, 0.22), 2.2),
+    "parole": ((0.45, 0.92, 1.00), 1.0),
+    "confirmation": ((1.00, 0.40, 0.18), 0.8),
+    "reponse": ((0.45, 0.92, 1.00), 0.5),
 }
 
 
@@ -43,16 +43,13 @@ class Scene:
         self.fin = None
         self.mouvement = mouvement
         self.etat = "ecoute"
-        self.texte = ""
-        self.texte_etat = ""
         self.niveau_micro = 0.0
         self.niveau = 0.0
         self.angle = 0.0
         self.vitesse = 0.6
         self.couleur = ETATS["ecoute"][0]
-        self.phrases = []  # (début, niveaux, texte)
+        self.phrases = []  # (début, niveaux)
         self.fond = self._preparer_fond()
-        self.legende, self.cle_legende = None, None
 
     @staticmethod
     def _preparer_fond():
@@ -71,28 +68,27 @@ class Scene:
     def recevoir(self, m, maintenant):
         if "etat" in m and m["etat"] in ETATS:
             self.etat = m["etat"]
-            self.texte_etat = m.get("texte", "")
             self.niveau_micro = 0.0
         elif "niveau" in m:
             self.niveau_micro = m["niveau"] / 100
         elif "voix" in m:
             # Les phrases arrivent plus vite qu'elles ne sont lues : on les met à la suite.
             libre = self.phrases[-1][0] + len(self.phrases[-1][1]) * PAS_VOIX if self.phrases else 0
-            self.phrases.append((max(maintenant + 0.08, libre), m["voix"], m.get("texte", "")))
+            self.phrases.append((max(maintenant + 0.08, libre), m["voix"]))
 
     def avancer(self, t):
         dt = min(0.1, t - self.avant)
         self.avant = t
         while self.phrases and t > self.phrases[0][0] + len(self.phrases[0][1]) * PAS_VOIX:
             self.phrases.pop(0)
-        etat, cible, self.texte = self.etat, self.niveau_micro, self.texte_etat
+        etat, cible = self.etat, self.niveau_micro
         if self.phrases and t >= self.phrases[0][0]:
-            debut, niveaux, texte = self.phrases[0]
+            debut, niveaux = self.phrases[0]
             cible = niveaux[min(len(niveaux) - 1, int((t - debut) / PAS_VOIX))] / 100
-            etat, self.texte = "parole", texte
+            etat = "parole"
         elif etat == "reflexion":
             cible = 0.25 + 0.15 * sin(t * 5)
-        couleur, vitesse, self.titre = ETATS[etat]
+        couleur, vitesse = ETATS[etat]
         # Monte vite, redescend doucement : suit la voix sans trembler.
         self.niveau += (cible - self.niveau) * min(1, dt * (22 if cible > self.niveau else 8))
         fondu = min(1, dt * 7)
@@ -186,53 +182,6 @@ class Scene:
         c.arc(0, 0, rayon, 0, 2 * pi)
         c.fill()
         c.restore()
-        cle = (self.titre, self.texte, *(round(x, 2) for x in self.couleur))
-        if cle != self.cle_legende:
-            self.legende, self.cle_legende = self._ecrire(), cle
-        c.set_source_surface(self.legende, 0, CY + RAYON + 22)
-        c.paint_with_alpha(p)
-
-    def _ecrire(self):
-        """Titre et texte, redessinés seulement quand ils changent."""
-        from gi.repository import Pango, PangoCairo
-
-        image = cairo.ImageSurface(cairo.FORMAT_ARGB32, LARGEUR, int(HAUTEUR - CY - RAYON - 22))
-        c, haut = cairo.Context(image), 1
-
-        def mise_en_page(texte, police, largeur, lignes):
-            m = PangoCairo.create_layout(c)
-            m.set_font_description(Pango.FontDescription(police))
-            m.set_alignment(Pango.Alignment.CENTER)
-            m.set_width(largeur * Pango.SCALE)
-            m.set_height(-lignes)
-            m.set_ellipsize(Pango.EllipsizeMode.END)
-            m.set_text(texte)
-            return m
-
-        titre = mise_en_page(" ".join(self.titre), "JetBrains Mono, monospace Bold 10", LARGEUR, 1)
-        corps = mise_en_page(self.texte, "Adwaita Sans, Cantarell, sans-serif 12", LARGEUR - 60, 3) if self.texte else None
-        taille_titre = titre.get_pixel_extents()[1]
-        taille = corps.get_pixel_extents()[1] if corps else None
-        large = max(taille_titre.width, taille.width if taille else 0) + 36
-        hauteur = 34 + (taille.height + 8 if taille else 0)
-        x, rayon = (LARGEUR - large) / 2, 12
-        c.new_sub_path()
-        for dx, dy, debut in ((large - rayon, rayon, -0.5), (large - rayon, hauteur - rayon, 0), (rayon, hauteur - rayon, 0.5), (rayon, rayon, 1)):
-            c.arc(x + dx, haut + dy, rayon, debut * pi, (debut + 0.5) * pi)
-        c.close_path()
-        c.set_source_rgba(0.01, 0.04, 0.07, 0.92)
-        c.fill_preserve()
-        c.set_line_width(1)
-        c.set_source_rgba(*self.couleur, 0.5)
-        c.stroke()
-        c.move_to(0, haut + 9)
-        c.set_source_rgba(*self.couleur, 1)
-        PangoCairo.show_layout(c, titre)
-        if corps:
-            c.move_to(30, haut + 32)
-            c.set_source_rgba(0.93, 0.97, 1, 1)
-            PangoCairo.show_layout(c, corps)
-        return image
 
 
 def main():
@@ -242,8 +191,6 @@ def main():
 
     gi.require_version("Gdk", "3.0")
     gi.require_version("Gtk", "3.0")
-    gi.require_version("Pango", "1.0")
-    gi.require_version("PangoCairo", "1.0")
     from gi.repository import Gdk, GLib, Gtk
 
     if not Gtk.init_check()[0]:

@@ -10,9 +10,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from piper_tts import PiperVoice
-
-from eve import config
+from eve import config, voix as parole
 
 CAS = {"sans agent": "Combien il reste de batterie ?", "avec agent Notion": "Quels sont mes devoirs pour cette semaine ?"}
 MICRO = """#!/usr/bin/python3
@@ -46,9 +44,8 @@ def memoire(pid):
 def phrase(voix, texte):
     import numpy as np
 
-    sons = list(voix.synthesize(texte))
-    x = np.frombuffer(b"".join(s.audio_int16_bytes for s in sons), np.int16).astype(float)
-    n = int(len(x) * 16000 / sons[0].sample_rate)
+    x = np.frombuffer(b"".join(voix.morceaux(texte, None)), np.int16).astype(float)
+    n = int(len(x) * 16000 / voix.taux)
     return bytes(8000) + np.interp(np.arange(n) * len(x) / n, np.arange(len(x)), x).astype(np.int16).tobytes()
 
 
@@ -70,7 +67,7 @@ def essai(audio):
 
 
 def main(essais):
-    voix = PiperVoice.load(str(config.dossier("XDG_DATA_HOME", ".local/share") / config.charger()["voix"]["modele"]))
+    voix = parole.charger(config.charger()["voix"])
     for nom, texte in CAS.items():
         audio = phrase(voix, texte)
         for n in range(essais):

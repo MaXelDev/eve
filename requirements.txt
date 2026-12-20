@@ -1,3 +1,9 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
 webrtcvad-wheels==2.0.14.post1
+sherpa-onnx==2.0.4
 vosk==0.3.41
+torch==2.16.0+cpu
+pocket-tts==4.0.1
+tokenizers<0.23
 piper-tts==1.9.2
+num2words==0.5.14
