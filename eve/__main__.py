@@ -128,6 +128,8 @@ def repondre(demande, avis, cerveau, reglages, arret, retour):
         decoupeur = parole.Decoupeur()
 
         def texte(bout):
+            if not recu:
+                log.info("premier texte de Claude après %.2f s", time.monotonic() - debut)
             recu.append(bout)
             patience.actif()
             for phrase in decoupeur.ajouter(bout):

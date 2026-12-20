@@ -79,28 +79,39 @@ class Parakeet:
 
     def commencer(self):
         self.audio = bytearray()
+        self.flux = self.avis.create_stream() if self.avis else None
 
     def ajouter(self, trame):
-        self.audio += trame
-
-    def texte(self):
-        """(texte, second avis s'il est différent)"""
         import numpy as np
 
-        son = np.frombuffer(self.audio, np.int16).astype(np.float32) / 32768
+        self.audio += trame
+        if self.flux:  # le second avis lit pendant qu'on parle : rien à relire à la fin
+            self.flux.accept_waveform(TAUX, np.frombuffer(trame, np.int16).astype(np.float32) / 32768)
+            while self.avis.is_ready(self.flux):
+                self.avis.decode_stream(self.flux)
+
+    def texte(self, fini=False):
+        """(texte, second avis s'il est différent). Le second avis n'est complet qu'avec `fini`, une seule fois."""
+        import numpy as np
+
         flux = self.reco.create_stream()
-        flux.accept_waveform(TAUX, son)
+        flux.accept_waveform(TAUX, np.frombuffer(self.audio, np.int16).astype(np.float32) / 32768)
         self.reco.decode_stream(flux)
-        texte = flux.result.text.strip()
-        if not self.avis:
+        return self.comparer(flux.result.text.strip(), fini)
+
+    def comparer(self, texte, fini):
+        """Ajoute le second avis au texte de Parakeet."""
+        import numpy as np
+
+        if not self.flux:
             return texte, ""
-        flux = self.avis.create_stream()
-        flux.accept_waveform(TAUX, np.concatenate([son, np.zeros(TAUX, np.float32)]))  # sinon la fin est coupée
-        flux.input_finished()
-        while self.avis.is_ready(flux):
-            self.avis.decode_stream(flux)
-        autre = self.avis.get_result(flux).strip()
-        if not autre and len(mots(texte)) <= 2:  # « Yeah. » : du bruit, pas une parole
+        if fini:
+            self.flux.accept_waveform(TAUX, np.zeros(TAUX, np.float32))  # sinon la fin est coupée
+            self.flux.input_finished()
+            while self.avis.is_ready(self.flux):
+                self.avis.decode_stream(self.flux)
+        autre = self.avis.get_result(self.flux).strip()
+        if fini and not autre and len(mots(texte)) <= 2:  # « Yeah. » : du bruit, pas une parole
             return "", ""
         return texte, "" if mots(autre) == mots(texte) else autre
 
@@ -122,13 +133,17 @@ class Vosk:
         if self.reco.AcceptWaveform(trame):
             self.morceaux.append(json.loads(self.reco.Result())["text"])
 
-    def texte(self):
+    def texte(self, fini=False):
         en_cours = json.loads(self.reco.PartialResult())["partial"]
         return " ".join(m for m in (*self.morceaux, en_cours) if m), ""
+
+    def comparer(self, texte, fini):
+        return texte, ""
 
 
 MOTEURS = {"parakeet": Parakeet, "vosk": Vosk}
 _charges = {}
+REPRISE = 4  # trames de parole d'affilée qui rendent l'aperçu périmé ; moins, c'est un bruit de la pièce
 
 
 def charger(reglages):
@@ -164,15 +179,17 @@ class Transcripteur(threading.Thread):
         try:
             moteur = charger(self.reglages)
             moteur.commencer()
+            suivies = 0  # trames de parole d'affilée
             while (recu := self.trames.get()) is not None:
                 if recu == "pause":
-                    self.apercu = moteur.texte()
+                    self.apercu, suivies = moteur.texte(), 0
                     continue
                 trame, parole = recu
                 moteur.ajouter(trame)
-                if parole:
+                suivies = suivies + 1 if parole else 0
+                if suivies >= REPRISE:
                     self.apercu = None
-            self.apercu = self.apercu or moteur.texte()
+            self.apercu = moteur.comparer(self.apercu[0], True) if self.apercu else moteur.texte(True)
         except Exception as e:  # rendue à l'appelant par fin()
             self.erreur = e
 

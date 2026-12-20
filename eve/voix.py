@@ -14,6 +14,8 @@ log = logging.getLogger("eve")
 
 # Fin de phrase suivie d'un espace ; « M. » ou « 14.30 » ne coupent pas.
 FIN_PHRASE = re.compile(r"(?:(?<=\w\w[.!?…])|(?<=\s[!?]))\s+|\n+")
+# Une première phrase longue est dite dès sa première virgule : la voix commence plus tôt.
+PREMIER_BOUT = re.compile(r"(.{30,}?[,;:])\s+(.*)", re.S)
 
 
 class Decoupeur:
@@ -21,10 +23,15 @@ class Decoupeur:
 
     def __init__(self):
         self.reste = ""
+        self.debut = True
 
     def ajouter(self, texte):
         *phrases, self.reste = FIN_PHRASE.split(self.reste + texte)
-        return [p for p in phrases if p.strip()]
+        phrases = [p for p in phrases if p.strip()]
+        if self.debut and not phrases and (bout := PREMIER_BOUT.match(self.reste)):
+            phrases, self.reste = [bout[1]], bout[2]
+        self.debut = self.debut and not phrases
+        return phrases
 
     def fin(self):
         reste, self.reste = self.reste, ""
