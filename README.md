@@ -94,3 +94,14 @@ Pour un service sans connecteur (météo, ADE, TCL, n8n), ajoute plutôt une act
 ```
 .venv/bin/python -m outils.mesurer 3
 ```
+
+Résultats du 20 décembre 2026 (Core i5-1340P, Haiku, trois essais chacun, réacteur affiché) :
+
+| | Sans agent (batterie) | Avec l'agent Notion (devoirs) |
+|---|---|---|
+| Transcription après la phrase | 0,07 à 0,11 s | 0,08 à 0,10 s |
+| Premier mot prononcé | 3,6 à 4,0 s | 1,1 à 1,9 s (« Je regarde. ») |
+| Réponse complète reçue | 3,7 à 4,0 s | 6,5 à 9,9 s |
+| Pic de mémoire | 379 Mo | 450 Mo |
+
+Le réacteur seul : 34 Mo et 28 % d'un cœur.
