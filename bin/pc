@@ -1,0 +1,242 @@
+#!/usr/bin/python3
+"""Actions autorisées sur le PC. C'est la seule commande que l'assistant peut lancer."""
+import difflib
+import os
+import re
+import shutil
+import subprocess
+import sys
+import unicodedata
+from pathlib import Path
+
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "eve"
+MEMOIRE = CONFIG / "memoire.md"
+CLAUDE = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+RAPPORTS = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "eve/agents"
+SON = "/usr/share/sounds/freedesktop/stereo/complete.oga"
+DOSSIERS = {"téléchargements": "DOWNLOAD", "documents": "DOCUMENTS", "images": "PICTURES", "musique": "MUSIC", "vidéos": "VIDEOS", "bureau": "DESKTOP"}
+
+
+def stop(message):
+    sys.exit(message)
+
+
+def lancer(*commande):
+    if not shutil.which(commande[0]):
+        stop(f"{commande[0]} n'est pas installé.")
+    r = subprocess.run(commande, capture_output=True, text=True, timeout=20)
+    if r.returncode:
+        stop(f"Échec : {(r.stderr or r.stdout).strip()[:200]}")
+    return r.stdout.strip()
+
+
+def detacher(*commande):
+    """Lance un programme qui survit à l'assistant."""
+    subprocess.Popen(commande, start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def simple(texte):
+    return re.sub(r"[^a-z0-9]+", " ", unicodedata.normalize("NFD", texte.lower()).encode("ascii", "ignore").decode()).strip()
+
+
+def nombre(texte, mini, maxi):
+    if not re.fullmatch(r"\d{1,5}", texte) or not mini <= int(texte) <= maxi:
+        stop(f"Nombre attendu entre {mini} et {maxi}.")
+    return int(texte)
+
+
+def applis():
+    from gi.repository import Gio
+
+    return {a.get_display_name(): a.get_id().removesuffix(".desktop") for a in Gio.AppInfo.get_all() if a.should_show()}
+
+
+def ouvrir(nom):
+    """Ouvre une application par son nom, même approximatif."""
+    liste = applis()
+    cles = {simple(n): n for n in liste}
+    voulu = simple(nom)
+    trouve = [c for c in cles if voulu and (voulu == c or f" {voulu} " in f" {c} ")] or difflib.get_close_matches(voulu, cles, 1, 0.7)
+    if not trouve:
+        stop("Application introuvable. Installées : " + ", ".join(sorted(liste)))
+    choix = cles[min(trouve, key=len)]
+    detacher("gtk-launch", liste[choix])
+    print(f"{choix} est lancé.")
+
+
+def dossier(nom):
+    """Ouvre un dossier : téléchargements, documents, ou un chemin dans le dossier personnel."""
+    cle = difflib.get_close_matches(nom.lower(), DOSSIERS, 1, 0.75)
+    chemin = Path(lancer("xdg-user-dir", DOSSIERS[cle[0]])) if cle else Path.home() / nom.removeprefix("~/")
+    chemin = chemin.resolve()
+    if not chemin.is_dir() or not chemin.is_relative_to(Path.home()):
+        stop("Dossier introuvable dans le dossier personnel.")
+    detacher("xdg-open", str(chemin))
+    print(f"Dossier {chemin.name} ouvert.")
+
+
+def volume(valeur):
+    """Volume : 0 à 100, plus, moins ou muet."""
+    sortie = "@DEFAULT_AUDIO_SINK@"
+    if valeur == "muet":
+        lancer("wpctl", "set-mute", sortie, "toggle")
+    else:
+        pas = {"plus": "10%+", "moins": "10%-"}.get(valeur) or f"{nombre(valeur, 0, 100)}%"
+        lancer("wpctl", "set-mute", sortie, "0")
+        lancer("wpctl", "set-volume", "-l", "1.0", sortie, pas)
+    print(lancer("wpctl", "get-volume", sortie))
+
+
+def luminosite(valeur):
+    """Luminosité : 1 à 100, plus ou moins."""
+    pas = {"plus": "+10%", "moins": "10%-"}.get(valeur) or f"{nombre(valeur, 1, 100)}%"
+    lancer("brightnessctl", "--class=backlight", "set", pas)
+    print("Luminosité réglée.")
+
+
+def musique(action):
+    """Musique : lecture, pause, suivant, precedent ou titre."""
+    actions = {"lecture": "play", "pause": "pause", "suivant": "next", "precedent": "previous"}
+    if action == "titre":
+        print(lancer("playerctl", "metadata", "--format", "{{artist}} : {{title}}"))
+    elif action in actions:
+        lancer("playerctl", actions[action])
+        print("C'est fait.")
+    else:
+        stop("Actions : lecture, pause, suivant, precedent, titre.")
+
+
+def minuteur(minutes, message):
+    """Rappel dans N minutes, avec une notification et un son."""
+    n = nombre(minutes, 1, 1440)
+    lancer(
+        "systemd-run", "--user", "--collect", f"--on-active={n}min", "--timer-property=AccuracySec=1s",
+        "sh", "-c", f'notify-send -u critical -a EVE -- "Rappel" "$1"; pw-play {SON}', "sh", message,
+    )
+    print(f"Rappel dans {n} minutes : {message}")
+
+
+def etat(quoi):
+    """État : batterie, reseau, disque ou quota (forfait Claude)."""
+    if quoi == "batterie":
+        for b in Path("/sys/class/power_supply").glob("BAT*"):
+            charge = {"Charging": "en charge", "Discharging": "sur batterie", "Full": "pleine", "Not charging": "branchée, charge limitée"}
+            statut = (b / "status").read_text().strip()
+            print(f"Batterie à {(b / 'capacity').read_text().strip()} %, {charge.get(statut, statut)}.")
+    elif quoi == "reseau":
+        actives = [l.split(":")[0] for l in lancer("nmcli", "-t", "-f", "NAME,TYPE", "connection", "show", "--active").splitlines() if not l.endswith((":loopback", ":bridge", ":tun"))]
+        print("Connecté à : " + ", ".join(actives) if actives else "Aucune connexion.")
+    elif quoi == "disque":
+        d = shutil.disk_usage(Path.home())
+        print(f"{d.free // 10**9} Go libres sur {d.total // 10**9}.")
+    elif quoi == "quota":
+        script = CLAUDE / "hooks/quota.py"
+        print(lancer("python3", str(script)) if script.exists() else "Le script de quota n'est pas installé.")
+    else:
+        stop("États : batterie, reseau, disque, quota.")
+
+
+def trouver_agent(nom):
+    dispo = {f.stem: f for f in (CLAUDE / "agents").glob("*.md")}
+    proche = difflib.get_close_matches(simple(nom), {simple(n): n for n in dispo}, 1, 0.7)
+    if not proche:
+        stop("Agent introuvable. Disponibles : " + ", ".join(sorted(dispo)))
+    return next(n for n in dispo if simple(n) == proche[0])
+
+
+def en_cours(nom):
+    return subprocess.run(["systemctl", "--user", "is-active", "-q", f"eve-agent-{nom}"]).returncode == 0
+
+
+def agent(nom, dossier, consigne):
+    """Lance un agent long dans un projet ou un dossier, avec sa consigne."""
+    nom = trouver_agent(nom)
+    projets = {simple(d.name): d for d in (Path.home() / "CodeProject").glob("*/")}
+    proche = difflib.get_close_matches(simple(dossier), projets, 1, 0.75)
+    chemin = (projets[proche[0]] if proche else Path.home() / dossier.removeprefix("~/")).resolve()
+    if not chemin.is_dir() or chemin == Path.home() or not chemin.is_relative_to(Path.home()):
+        stop("Dossier introuvable. Projets : " + ", ".join(sorted(d.name for d in projets.values())))
+    if en_cours(nom):
+        stop(f"L'agent {nom} travaille déjà.")
+    RAPPORTS.mkdir(parents=True, exist_ok=True)
+    demande, rapport = RAPPORTS / f"{nom}.demande", RAPPORTS / f"{nom}.md"
+    demande.write_text(consigne)
+    # Session Claude normale : elle suit les règles et les hooks de l'utilisateur. Le mode auto vérifie chaque action.
+    script = (
+        'if claude -p --agent "$1" --permission-mode auto <"$2" >"$3" 2>&1; then t="a fini"; else t="a échoué"; fi; '
+        'notify-send -a EVE -- "Agent $1 $t" "$(head -c 300 "$3")"'
+    )
+    lancer(
+        "systemd-run", "--user", "--collect", f"--unit=eve-agent-{nom}", "--property=RuntimeMaxSec=2h",
+        f"--working-directory={chemin}", f"--setenv=PATH={os.environ['PATH']}",
+        "sh", "-c", script, "sh", nom, str(demande), str(rapport),
+    )
+    print(f"L'agent {nom} travaille dans {chemin.name}. Une notification préviendra à la fin.")
+
+
+def rapport(nom):
+    """Où en est un agent long, et son dernier rapport."""
+    nom = trouver_agent(nom)
+    fichier = RAPPORTS / f"{nom}.md"
+    if en_cours(nom):
+        print(f"L'agent {nom} travaille encore.")
+    elif fichier.exists():
+        print(f"Dernier rapport de {nom} :\n{fichier.read_text()[:4000]}")
+    else:
+        print(f"L'agent {nom} n'a pas encore été lancé.")
+
+
+def stopper(nom):
+    """Arrête un agent long en cours."""
+    nom = trouver_agent(nom)
+    if not en_cours(nom):
+        stop(f"L'agent {nom} n'est pas en cours.")
+    lancer("systemctl", "--user", "stop", f"eve-agent-{nom}")
+    print(f"Agent {nom} arrêté.")
+
+
+def retenir(fait):
+    """Ajoute un fait à la mémoire longue."""
+    fait = " ".join(fait.split())[:300]
+    if not fait:
+        stop("Rien à retenir.")
+    CONFIG.mkdir(parents=True, exist_ok=True)
+    lignes = MEMOIRE.read_text().splitlines() if MEMOIRE.exists() else []
+    MEMOIRE.write_text("\n".join([*lignes, f"- {fait}"]).lstrip("\n") + "\n")
+    print("C'est retenu." + (" La mémoire dépasse 40 faits : propose de faire le tri." if len(lignes) >= 40 else ""))
+
+
+def oublier(texte):
+    """Retire de la mémoire le seul fait qui contient ce texte."""
+    lignes = MEMOIRE.read_text().splitlines() if MEMOIRE.exists() else []
+    vises = [l for l in lignes if simple(texte) and simple(texte) in simple(l)]
+    if len(vises) != 1:
+        stop("Aucun fait trouvé." if not vises else "Plusieurs faits correspondent, sois plus précis : " + " ".join(vises))
+    MEMOIRE.write_text("".join(l + "\n" for l in lignes if l != vises[0]))
+    print(f"Oublié : {vises[0][2:]}")
+
+
+def maj():
+    """Met Fedora à jour ; Fedora demande le mot de passe dans sa propre fenêtre."""
+    detacher("sh", "-c", 'if pkexec dnf upgrade -y; then m="Mise à jour terminée"; else m="Mise à jour annulée ou échouée"; fi; notify-send -a EVE "$m"')
+    print("Fenêtre de mot de passe ouverte. Une notification préviendra à la fin.")
+
+
+ACTIONS = {f.__name__: f for f in (ouvrir, dossier, volume, luminosite, musique, minuteur, etat, agent, rapport, stopper, retenir, oublier, maj)}
+
+
+def main(arguments):
+    if not arguments or arguments[0] not in ACTIONS:
+        stop("Usage : pc ACTION\n" + "\n".join(f"  {n} : {f.__doc__}" for n, f in ACTIONS.items()))
+    action = ACTIONS[arguments[0]]
+    attendus = action.__code__.co_argcount
+    valeurs = arguments[1:]
+    if attendus and len(valeurs) > attendus:  # texte libre sans guillemets
+        valeurs = [*valeurs[: attendus - 1], " ".join(valeurs[attendus - 1 :])]
+    if len(valeurs) != attendus:
+        stop(f"{arguments[0]} : {action.__doc__}")
+    action(*valeurs)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

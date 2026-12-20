@@ -1,0 +1,4 @@
+#!/bin/sh
+# Lancé par le raccourci clavier : GNOME ne connaît pas toujours ~/.local/bin, où se trouve claude.
+PATH="$HOME/.local/bin:$PATH"
+cd "$(dirname "$(readlink -f "$0")")/.." && exec .venv/bin/python -m eve

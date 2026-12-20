@@ -4,3 +4,34 @@ silence = 0.8        # secondes de silence qui terminent la phrase
 attente = 6.0        # secondes sans parole avant d'abandonner
 duree_max = 30.0     # durée maximale d'une demande, en secondes
 sensibilite = 3      # filtre de bruit : 0 (laisse tout passer) à 3 (strict)
+
+[transcription]
+moteur = "vosk"      # "vosk" (transcrit pendant que tu parles) ou "whisper" (demande : uv pip install pywhispercpp)
+modele_vosk = "vosk-model-small-fr-0.22"   # dans ~/.local/share/eve/
+modele_whisper = "ggml-base.bin"           # dans ~/.local/share/eve/
+
+[voix]
+modele = "fr_FR-siwis-medium.onnx"         # dans ~/.local/share/eve/ ; autre voix : fr_FR-upmc-medium.onnx
+
+[claude]
+modele = "haiku"
+delai_max = 180      # secondes avant d'abandonner une réponse
+# Connecteurs claude.ai bloqués, sauf si un agent actif s'en sert : évite des milliers de tokens.
+connecteurs_bloques = [
+    "claude.ai Claude Docs", "claude.ai Firecrawl", "claude.ai Perplexity Computer",
+    "claude.ai Microsoft 365", "claude.ai Google Drive",
+]
+
+[agents]             # ceux de ~/.claude/agents sont pris en compte automatiquement
+desactives = []      # par exemple ["gmail"]
+
+[conversation]
+expiration = 15      # minutes d'inactivité avant une nouvelle conversation
+suite = 6.0          # secondes de réécoute après chaque réponse (0 = désactivé)
+
+[retour]
+notifications = true # écoute, réflexion, réponse
+sons = true          # bips de début et de fin d'écoute
+
+[raccourci]
+touche = "<Super>e"  # relancer install.sh après un changement

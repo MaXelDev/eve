@@ -68,13 +68,19 @@ def enregistrer(trames, est_parole, silence, attente, duree_max):
     return b"".join(phrase) or None
 
 
-def ecouter(reglages, arret):
+def ecouter(reglages, arret, au_fil=lambda trame: None):
+    """Écoute une phrase ; `au_fil` reçoit chaque trame dès qu'elle arrive."""
     vad = webrtcvad.Vad(reglages["sensibilite"])
     trames = trames_micro(arret)
+
+    def est_parole(trame):
+        au_fil(trame)
+        return vad.is_speech(trame, TAUX)
+
     try:
         return enregistrer(
             trames,
-            lambda t: vad.is_speech(t, TAUX),
+            est_parole,
             reglages["silence"],
             reglages["attente"],
             reglages["duree_max"],
