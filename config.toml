@@ -1,0 +1,6 @@
+# Réglages de l'assistant. Copie personnelle possible : ~/.config/eve/config.toml (prioritaire).
+[ecoute]
+silence = 0.8        # secondes de silence qui terminent la phrase
+attente = 6.0        # secondes sans parole avant d'abandonner
+duree_max = 30.0     # durée maximale d'une demande, en secondes
+sensibilite = 3      # filtre de bruit : 0 (laisse tout passer) à 3 (strict)
