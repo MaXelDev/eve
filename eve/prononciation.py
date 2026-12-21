@@ -29,6 +29,7 @@ def date(j, m, a=None):
 
 
 def prononcer(texte):
+    texte = re.sub(r"\bEVE\b", "Ève", texte)  # son prénom, pas un sigle à épeler
     r = lambda motif, par, drapeaux=0: re.sub(motif, par, texte, flags=drapeaux)
     texte = texte.replace("\u202f", " ").replace("\u00a0", " ")
     texte = r(r"\b(0?[1-9]|[12]\d|3[01])/(0?[1-9]|1[0-2])(?:/(\d{4}))?\b", lambda m: date(*m.groups()))
