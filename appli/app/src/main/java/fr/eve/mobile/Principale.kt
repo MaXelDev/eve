@@ -34,6 +34,7 @@ class Principale : Activity() {
     private var coupe = false // l'utilisateur a coupé la parole : on ignore la suite de la réponse
     private var visible = false
     private var fini = false
+    private val coupure = Coupure { runOnUiThread { couper() } } // parler par-dessus Ève lui coupe la parole
 
     override fun onCreate(etat: Bundle?) {
         super.onCreate(etat)
@@ -46,13 +47,14 @@ class Principale : Activity() {
         voix = TextToSpeech(this) { statut ->
             if (statut == TextToSpeech.SUCCESS) {
                 voix?.language = Locale.FRANCE
+                voix?.setSpeechRate(VITESSE)
                 voixPrete = true
                 enAttente.toList().also { enAttente.clear() }.forEach(::dire)
                 verifierMuette()
             }
         }
         voix?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(id: String) = runOnUiThread { reacteur.parle = true }
+            override fun onStart(id: String) = runOnUiThread { reacteur.parle = true; coupure.demarrer() }
             override fun onDone(id: String) = runOnUiThread { finPhrase() }
             @Deprecated("Ancienne signature") override fun onError(id: String) = runOnUiThread { finPhrase() }
             override fun onStop(id: String, interrompu: Boolean) = runOnUiThread { finPhrase() }
@@ -77,6 +79,7 @@ class Principale : Activity() {
 
     override fun onDestroy() {
         fini = true
+        coupure.arreter()
         if (demandeEnCours) thread { pont.interrompre() }
         micro?.destroy()
         voix?.shutdown()
@@ -85,6 +88,9 @@ class Principale : Activity() {
 
     private fun commencer() {
         pontPret = thread { pontOk = pont.pret() } // Claude démarre pendant que l'utilisateur parle
+        // Essai sans parler (adb) : la demande écrite n'est acceptée qu'avec le jeton secret du pont.
+        val essai = intent.getStringExtra("demande")
+        if (essai != null && intent.getStringExtra("jeton") == pont.jeton) { envoyer(essai); return }
         ecouter(Reacteur.Etat.ECOUTE) { texte ->
             if (texte.isBlank()) { dire("Je n'ai rien entendu."); quandMuette { finir() } } else envoyer(texte)
         }
@@ -101,7 +107,7 @@ class Principale : Activity() {
 
     private fun finPhrase() {
         phrasesEnCours = maxOf(0, phrasesEnCours - 1)
-        if (phrasesEnCours == 0) reacteur.parle = false
+        if (phrasesEnCours == 0) { reacteur.parle = false; coupure.arreter() }
         verifierMuette()
     }
 
@@ -224,6 +230,7 @@ class Principale : Activity() {
         voix?.stop()
         phrasesEnCours = 0
         reacteur.parle = false
+        coupure.arreter()
         if (demandeEnCours) thread { pont.interrompre() }
         else { coupe = false; ecouter(Reacteur.Etat.ECOUTE) { t -> if (t.isBlank()) finir() else envoyer(t) } }
     }
@@ -237,6 +244,7 @@ class Principale : Activity() {
 
     companion object {
         const val TAG = "Eve"
+        const val VITESSE = 1.2f
         val PERMISSIONS = listOf(
             Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE,
             Manifest.permission.SEND_SMS, Manifest.permission.POST_NOTIFICATIONS, "com.termux.permission.RUN_COMMAND",
