@@ -1,0 +1,13 @@
+#!/data/data/com.termux/files/usr/bin/python3 -I
+"""Vérifie chaque commande Bash de Claude : seul « tel … » passe, sans enchaînement ni substitution."""
+import json
+import re
+import sys
+
+try:
+    commande = str(json.load(sys.stdin)["tool_input"]["command"])
+except (ValueError, KeyError, TypeError):
+    commande = ""  # illisible : refusé, car seul le code 2 bloque
+if not re.fullmatch(r"tel [a-z]+( [^;&|<>`$\\\n]*)?", commande.strip()):
+    print("Refusé : seule la commande « tel ACTION » est autorisée, sans ; & | < > $ ni retour à la ligne.", file=sys.stderr)
+    sys.exit(2)
