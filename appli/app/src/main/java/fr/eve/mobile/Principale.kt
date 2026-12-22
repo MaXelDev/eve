@@ -43,11 +43,13 @@ class Principale : Activity() {
         reacteur.setOnClickListener { couper() }
         setContentView(reacteur)
         pont = Pont(this)
-        actions = Actions(this) { voix?.setSpeechRate(it) }
+        actions = Actions(this, { voix?.setSpeechRate(it) }, ::choisirVoix)
         voix = TextToSpeech(this) { statut ->
             if (statut == TextToSpeech.SUCCESS) {
                 voix?.language = Locale.FRANCE
                 voix?.setSpeechRate(vitesse())
+                prefs().getString("voix", null)?.let { nom -> voixFrancaises().firstOrNull { it.name == nom }?.let { voix?.voice = it } }
+                Log.i(TAG, "voix : ${voix?.voice?.name} parmi ${voixFrancaises().map { it.name }}")
                 voixPrete = true
                 enAttente.toList().also { enAttente.clear() }.forEach(::dire)
                 verifierMuette()
@@ -98,7 +100,31 @@ class Principale : Activity() {
 
     // ---- Voix ----
 
-    private fun vitesse() = getSharedPreferences("eve", MODE_PRIVATE).getFloat("vitesse", VITESSE)
+    private fun prefs() = getSharedPreferences("eve", MODE_PRIVATE)
+    private fun vitesse() = prefs().getFloat("vitesse", VITESSE)
+
+    /** Voix françaises de femme installées sur le téléphone, celles qui marchent hors ligne d'abord. */
+    private fun voixFrancaises() = voix?.voices.orEmpty()
+        .filter { it.locale.language == "fr" && "notInstalled" !in it.features.orEmpty() }
+        // Voix de femme seulement : chez Google, « frb » et « frd » sont des voix d'homme, « fr-FR-language » double une autre.
+        .filterNot { v -> listOf("-frb-", "-frd-", "-language").any { it in v.name } }
+        .sortedWith(compareBy({ it.isNetworkConnectionRequired }, { it.name }))
+
+    /** `tel voix liste`, `suivante` ou un numéro : change la voix et la garde pour la suite. */
+    private fun choisirVoix(choix: String): String {
+        val liste = voixFrancaises()
+        if (liste.isEmpty()) return "Aucune voix française installée."
+        val actuelle = liste.indexOfFirst { it.name == voix?.voice?.name }
+        val i = when (choix) {
+            "liste" -> return "${liste.size} voix françaises, la ${actuelle + 1} est utilisée. Propose « suivante » ou un numéro."
+            "suivante" -> (actuelle + 1) % liste.size
+            else -> (choix.toIntOrNull() ?: return "Choisis liste, suivante ou un numéro.") - 1
+        }
+        val v = liste.getOrNull(i) ?: return "Il n'y a que ${liste.size} voix."
+        voix?.voice = v
+        prefs().edit().putString("voix", v.name).apply()
+        return "Voix ${i + 1} sur ${liste.size}" + if (v.isNetworkConnectionRequired) ", qui demande Internet." else "."
+    }
 
     private fun dire(phrase: String) {
         if (coupe || fini) return
@@ -208,10 +234,11 @@ class Principale : Activity() {
                 "reponse" -> Reacteur.Etat.REPONSE
                 else -> Reacteur.Etat.REFLEXION
             }
-            e.has("dire") -> dire(e.getString("dire"))
+            e.has("dire") -> { Log.i(TAG, "dit : ${e.getString("dire")}"); dire(e.getString("dire")) }
             e.has("action") -> {
                 val id = e.getString("id")
                 val resultat = actions.executer(Pont.liste(e.getJSONArray("action")))
+                Log.i(TAG, "action ${e.getJSONArray("action")} : $resultat")
                 thread { pont.repondre(id, resultat) }
             }
             e.has("ecouter") -> {

@@ -20,7 +20,7 @@ import android.view.KeyEvent
 import java.text.Normalizer
 
 /** Commandes `tel …` reçues du pont. Rend une phrase courte pour Claude. Appelé sur le fil principal. */
-class Actions(private val activite: Activity, private val nouvelleVitesse: (Float) -> Unit) {
+class Actions(private val activite: Activity, private val nouvelleVitesse: (Float) -> Unit, private val choixVoix: (String) -> String) {
     private val audio = activite.getSystemService(AudioManager::class.java)
 
     fun executer(args: List<String>): String = try {
@@ -41,9 +41,10 @@ class Actions(private val activite: Activity, private val nouvelleVitesse: (Floa
             "avion" -> panneau(Settings.ACTION_AIRPLANE_MODE_SETTINGS, "mode avion")
             "etat" -> etat(reste.firstOrNull() ?: "")
             "vitesse" -> vitesse(reste.firstOrNull() ?: "")
+            "voix" -> choixVoix(reste.firstOrNull() ?: "liste")
             "appeler" -> appeler(reste.firstOrNull() ?: "")
             "sms" -> sms(reste.firstOrNull() ?: "", reste.drop(1).joinToString(" "))
-            else -> "Action inconnue. Actions : reveil, minuteur, torche, volume, silencieux, deranger, musique, ouvrir, itineraire, wifi, bluetooth, donnees, avion, etat, vitesse, appeler, sms."
+            else -> "Action inconnue. Actions : reveil, minuteur, torche, volume, silencieux, deranger, musique, ouvrir, itineraire, wifi, bluetooth, donnees, avion, etat, vitesse, voix, appeler, sms."
         }
     } catch (e: SecurityException) {
         "Permission manquante : ouvre Ève une fois et accepte les autorisations."
