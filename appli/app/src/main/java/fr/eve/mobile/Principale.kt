@@ -10,6 +10,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.util.Log
 import android.view.WindowManager
 import org.json.JSONObject
 import java.util.Locale
@@ -122,7 +123,7 @@ class Principale : Activity() {
             SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
         else SpeechRecognizer.createSpeechRecognizer(this)).also { micro = it }
         var rendu = false
-        fun rendre(t: String) { if (!rendu) { rendu = true; reacteur.micro = 0f; suite(t) } }
+        fun rendre(t: String) { Log.i(TAG, "entendu ($mode) : « $t »"); if (!rendu) { rendu = true; reacteur.micro = 0f; suite(t) } }
         m.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(p: Bundle?) {}
             override fun onBeginningOfSpeech() {}
@@ -134,25 +135,32 @@ class Principale : Activity() {
             override fun onResults(r: Bundle?) =
                 rendre(r?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty())
             override fun onError(code: Int) {
+                Log.i(TAG, "écoute : erreur $code (sur l'appareil : $microLocal)")
                 val langue = code == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE || code == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED
                 if (langue && microLocal && !rendu) {
-                    // Pas de modèle français sur l'appareil : reconnaissance par le réseau.
+                    // Pas de modèle français sur l'appareil : on le télécharge, et en attendant on écoute par le réseau.
                     rendu = true
                     microLocal = false
+                    try { m.triggerModelDownload(intention(true)) } catch (e: Exception) { Log.i(TAG, "téléchargement : $e") }
                     m.destroy(); micro = null
                     ecouter(mode, suite)
+                } else if (langue && !rendu) {
+                    rendu = true
+                    dire("Il me manque le français pour t'écouter. Vérifie ta connexion, ou télécharge le français dans les réglages de reconnaissance vocale de Google.")
+                    quandMuette { finir() }
                 } else rendre("")
             }
         })
-        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
-            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
-            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
-        m.startListening(i)
+        m.startListening(intention(microLocal))
     }
+
+    private fun intention(horsLigne: Boolean) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
+        .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, horsLigne)
+        .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
+        .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
 
     // ---- Échange avec le pont ----
 
@@ -163,6 +171,7 @@ class Principale : Activity() {
         thread {
             pontPret?.join()
             var terminer = false
+            Log.i(TAG, "pont prêt : $pontOk")
             val ok = pontOk && pont.demander(texte) { e -> runOnUiThread { evenement(e) }; if (e.optBoolean("terminer")) terminer = true }
             runOnUiThread {
                 demandeEnCours = false
@@ -221,11 +230,13 @@ class Principale : Activity() {
 
     private fun finir() {
         if (fini) return
+        Log.i(TAG, "fin de la conversation")
         micro?.cancel()
         reacteur.disparaitre { finishAndRemoveTask() }
     }
 
     companion object {
+        const val TAG = "Eve"
         val PERMISSIONS = listOf(
             Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE,
             Manifest.permission.SEND_SMS, Manifest.permission.POST_NOTIFICATIONS, "com.termux.permission.RUN_COMMAND",
