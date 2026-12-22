@@ -14,3 +14,5 @@ tar -C "$t" -cf - eve | ssh tel 'tar -xf - && chmod 755 eve/bin/* && mkdir -p ~/
 [ -d "${XDG_CONFIG_HOME:-$HOME/.config}/eve/agents" ] && tar -C "${XDG_CONFIG_HOME:-$HOME/.config}/eve" -cf - agents | ssh tel 'tar -C ~/.config/eve -xf -'
 rm -r "$t"
 echo "déployé"
+# Relance le pont s'il tournait (par son numéro de processus, jamais par son nom).
+ssh tel 'p=~/.local/state/eve/pid; [ -f $p ] && kill $(cat $p) 2>/dev/null; sleep 1; cd ~/eve && (nohup python3 pont.py "$(cat ~/.local/state/eve/jeton)" > ~/.local/state/eve/pont.log 2>&1 &); sleep 3; cat ~/.local/state/eve/pont.log'

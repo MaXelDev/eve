@@ -26,6 +26,7 @@ from eve import cerveau, config, confirmation, session  # noqa: E402
 from eve.voix import Decoupeur, nettoyer  # noqa: E402
 
 PORT = 8765
+REPOS = 300  # secondes sans demande avant d'arrêter Claude
 ETAT = config.dossier("XDG_STATE_HOME", ".local/state")
 MEMOIRE = config.dossier("XDG_CONFIG_HOME", ".config") / "memoire.md"
 EXCUSE = "Désolée, je n'arrive pas à joindre Claude."
@@ -150,8 +151,28 @@ class Pont:
         self.cerveau = None
         self.echange = None
         self.verrou = threading.Lock()
+        self.verrou_cerveau = threading.Lock()
+        self.dernier = time.monotonic()
+        threading.Thread(target=self.surveiller, daemon=True).start()
+
+    def prechauffer(self):
+        with self.verrou_cerveau:
+            try:
+                self.obtenir_cerveau()
+            except cerveau.ErreurClaude as e:
+                print("claude :", e, file=sys.stderr, flush=True)
+
+    def surveiller(self):
+        """Arrête Claude après quelques minutes sans demande : rien ne tourne au repos."""
+        while True:
+            time.sleep(30)
+            with self.verrou_cerveau:
+                if self.cerveau and self.echange is None and time.monotonic() - self.dernier > REPOS:
+                    self.cerveau.fermer()
+                    self.cerveau = None
 
     def obtenir_cerveau(self, nouveau=False):
+        self.dernier = time.monotonic()
         if nouveau or self.cerveau is None or self.cerveau.processus.poll() is not None:
             if self.cerveau:
                 self.cerveau.fermer()
@@ -225,13 +246,17 @@ class Pont:
 
         try:
             try:
-                essayer(self.obtenir_cerveau())
+                with self.verrou_cerveau:
+                    c = self.obtenir_cerveau()
+                essayer(c)
             except cerveau.ErreurClaude:
                 if recu or ech.arret.is_set():
                     raise
-                essayer(self.obtenir_cerveau(nouveau=True))  # session expirée ou claude arrêté : on recommence
-            if self.cerveau.session:
-                session.ecrire(self.cerveau.session)
+                with self.verrou_cerveau:
+                    c = self.obtenir_cerveau(nouveau=True)
+                essayer(c)  # session expirée ou claude arrêté : on recommence
+            if c.session:
+                session.ecrire(c.session)
         except cerveau.ErreurClaude as e:
             print("claude :", e, file=sys.stderr, flush=True)
             if not ech.arret.is_set():
@@ -241,7 +266,8 @@ class Pont:
         return False
 
 
-def serveur(pont, jeton, port=PORT):
+def serveur(pont, fichier, port=PORT):
+    """`fichier` contient le jeton : relu à chaque requête, car l'appli peut le changer en relançant le pont."""
     class Requete(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.0"
 
@@ -257,7 +283,7 @@ def serveur(pont, jeton, port=PORT):
             self.wfile.write(donnees)
 
         def do_POST(self):
-            if not secrets.compare_digest(self.headers.get("X-Eve", ""), jeton):
+            if not secrets.compare_digest(self.headers.get("X-Eve", ""), fichier.read_text().strip()):
                 return self.repondre(403, {"erreur": "jeton"})
             try:
                 corps = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
@@ -265,6 +291,8 @@ def serveur(pont, jeton, port=PORT):
                 return self.repondre(400, {"erreur": "json"})
             chemin = self.path
             if chemin == "/etat":
+                # L'appli s'ouvre : Claude démarre pendant que l'utilisateur parle.
+                threading.Thread(target=pont.prechauffer, daemon=True).start()
                 return self.repondre(200, {"pret": True})
             if chemin == "/reponse":
                 ech = pont.echange
@@ -275,8 +303,10 @@ def serveur(pont, jeton, port=PORT):
             if chemin == "/action":
                 return self.repondre(200, {"resultat": pont.action([str(a) for a in corps.get("args", [])])})
             if chemin == "/interrompre":
-                if pont.echange:
-                    pont.echange.arret.set()
+                if ech := pont.echange:
+                    ech.arret.set()
+                    for boite in list(ech.attentes.values()):
+                        boite.put("")  # une question ou une action en attente ne bloque pas l'arrêt
                     if pont.cerveau:
                         pont.cerveau.interrompre()
                 return self.repondre(200, {"ok": True})
@@ -288,6 +318,7 @@ def serveur(pont, jeton, port=PORT):
             if not pont.verrou.acquire(blocking=False):
                 return self.repondre(409, {"erreur": "occupé"})
             ech = pont.echange = Echange()
+            pont.dernier = time.monotonic()
             try:
                 self.send_response(200)
                 self.send_header("Content-Type", "application/x-ndjson")
@@ -334,9 +365,10 @@ def main():
         fichier.write_text(secrets.token_urlsafe(24))
     (ETAT / "port").write_text(str(PORT))
     try:
-        s = serveur(Pont(config.charger()), fichier.read_text().strip())
+        s = serveur(Pont(config.charger()), fichier)
     except OSError:
         sys.exit("pont déjà lancé")
+    (ETAT / "pid").write_text(str(os.getpid()))
     print("pont prêt", flush=True)
     s.serve_forever()
 
