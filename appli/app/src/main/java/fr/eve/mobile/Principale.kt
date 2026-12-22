@@ -42,11 +42,16 @@ class Principale : Activity() {
         reacteur = Reacteur(this)
         reacteur.setOnClickListener { couper() }
         setContentView(reacteur)
+        modeAppel(true)
         pont = Pont(this)
         actions = Actions(this, { voix?.setSpeechRate(it) }, ::choisirVoix)
         voix = TextToSpeech(this) { statut ->
             if (statut == TextToSpeech.SUCCESS) {
                 voix?.language = Locale.FRANCE
+                // Voix jouée comme un appel en haut-parleur : l'anti-écho du téléphone la retire du micro, et on peut lui couper la parole.
+                voix?.setAudioAttributes(android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 voix?.setSpeechRate(vitesse())
                 prefs().getString("voix", null)?.let { nom -> voixFrancaises().firstOrNull { it.name == nom }?.let { voix?.voice = it } }
                 Log.i(TAG, "voix : ${voix?.voice?.name} parmi ${voixFrancaises().map { it.name }}")
@@ -81,6 +86,7 @@ class Principale : Activity() {
 
     override fun onDestroy() {
         fini = true
+        modeAppel(false)
         coupure.arreter()
         if (demandeEnCours) thread { pont.interrompre() }
         micro?.destroy()
@@ -262,6 +268,19 @@ class Principale : Activity() {
         coupure.arreter()
         if (demandeEnCours) thread { pont.interrompre() }
         else { coupe = false; ecouter(Reacteur.Etat.ECOUTE) { t -> if (t.isBlank()) finir() else envoyer(t) } }
+    }
+
+    /** Mode « appel » le temps de la conversation, sur le haut-parleur (sinon le son partirait dans l'écouteur). */
+    private fun modeAppel(oui: Boolean) {
+        val audio = getSystemService(android.media.AudioManager::class.java)
+        if (oui) {
+            audio.mode = android.media.AudioManager.MODE_IN_COMMUNICATION
+            audio.availableCommunicationDevices.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+                ?.let { audio.setCommunicationDevice(it) }
+        } else {
+            audio.clearCommunicationDevice()
+            audio.mode = android.media.AudioManager.MODE_NORMAL
+        }
     }
 
     private fun finir() {
