@@ -153,6 +153,7 @@ class Pont:
         self.verrou = threading.Lock()
         self.verrou_cerveau = threading.Lock()
         self.dernier = time.monotonic()
+        self.sans_shizuku = 0.0
         threading.Thread(target=self.surveiller, daemon=True).start()
 
     def prechauffer(self):
@@ -184,10 +185,14 @@ class Pont:
         """Une commande `tel` : rendue par Shizuku, la mémoire, ou l'appli."""
         if args[:1] in (["retenir"], ["oublier"]) and len(args) == 2:
             return memoire(*args)
-        if len(args) == 2 and args[0] in SYSTEME and args[1] in ("on", "off") and RISH.exists():
-            r = subprocess.run([str(RISH), "-c", SYSTEME[args[0]].format("en" if args[1] == "on" else "dis")], capture_output=True, text=True, timeout=20)
-            if r.returncode == 0:
-                return "C'est fait."
+        if len(args) == 2 and args[0] in SYSTEME and args[1] in ("on", "off") and RISH.exists() and time.monotonic() > self.sans_shizuku:
+            try:
+                r = subprocess.run([str(RISH), "-c", SYSTEME[args[0]].format("en" if args[1] == "on" else "dis")], capture_output=True, text=True, timeout=4)
+                if r.returncode == 0:
+                    return "C'est fait."
+            except subprocess.TimeoutExpired:
+                pass
+            self.sans_shizuku = time.monotonic() + 600  # Shizuku arrêté (après un redémarrage) : l'appli ouvrira le réglage
         ech = self.echange
         if ech is None:
             return "Ève n'est pas ouverte sur le téléphone."
