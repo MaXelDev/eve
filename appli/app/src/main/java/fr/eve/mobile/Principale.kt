@@ -43,11 +43,11 @@ class Principale : Activity() {
         reacteur.setOnClickListener { couper() }
         setContentView(reacteur)
         pont = Pont(this)
-        actions = Actions(this)
+        actions = Actions(this) { voix?.setSpeechRate(it) }
         voix = TextToSpeech(this) { statut ->
             if (statut == TextToSpeech.SUCCESS) {
                 voix?.language = Locale.FRANCE
-                voix?.setSpeechRate(VITESSE)
+                voix?.setSpeechRate(vitesse())
                 voixPrete = true
                 enAttente.toList().also { enAttente.clear() }.forEach(::dire)
                 verifierMuette()
@@ -97,6 +97,8 @@ class Principale : Activity() {
     }
 
     // ---- Voix ----
+
+    private fun vitesse() = getSharedPreferences("eve", MODE_PRIVATE).getFloat("vitesse", VITESSE)
 
     private fun dire(phrase: String) {
         if (coupe || fini) return
@@ -244,7 +246,7 @@ class Principale : Activity() {
 
     companion object {
         const val TAG = "Eve"
-        const val VITESSE = 1.2f
+        const val VITESSE = 1.35f
         val PERMISSIONS = listOf(
             Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE,
             Manifest.permission.SEND_SMS, Manifest.permission.POST_NOTIFICATIONS, "com.termux.permission.RUN_COMMAND",

@@ -20,7 +20,7 @@ import android.view.KeyEvent
 import java.text.Normalizer
 
 /** Commandes `tel …` reçues du pont. Rend une phrase courte pour Claude. Appelé sur le fil principal. */
-class Actions(private val activite: Activity) {
+class Actions(private val activite: Activity, private val nouvelleVitesse: (Float) -> Unit) {
     private val audio = activite.getSystemService(AudioManager::class.java)
 
     fun executer(args: List<String>): String = try {
@@ -40,9 +40,10 @@ class Actions(private val activite: Activity) {
             "donnees" -> panneau(Settings.Panel.ACTION_INTERNET_CONNECTIVITY, "données mobiles")
             "avion" -> panneau(Settings.ACTION_AIRPLANE_MODE_SETTINGS, "mode avion")
             "etat" -> etat(reste.firstOrNull() ?: "")
+            "vitesse" -> vitesse(reste.firstOrNull() ?: "")
             "appeler" -> appeler(reste.firstOrNull() ?: "")
             "sms" -> sms(reste.firstOrNull() ?: "", reste.drop(1).joinToString(" "))
-            else -> "Action inconnue. Actions : reveil, minuteur, torche, volume, silencieux, deranger, musique, ouvrir, itineraire, wifi, bluetooth, donnees, avion, etat, appeler, sms."
+            else -> "Action inconnue. Actions : reveil, minuteur, torche, volume, silencieux, deranger, musique, ouvrir, itineraire, wifi, bluetooth, donnees, avion, etat, vitesse, appeler, sms."
         }
     } catch (e: SecurityException) {
         "Permission manquante : ouvre Ève une fois et accepte les autorisations."
@@ -92,6 +93,21 @@ class Actions(private val activite: Activity) {
             }
         }
         return "Volume à ${100 * audio.getStreamVolume(flux) / audio.getStreamMaxVolume(flux)} %."
+    }
+
+    /** Vitesse de la voix d'Ève, gardée pour les prochaines conversations. */
+    private fun vitesse(v: String): String {
+        val prefs = activite.getSharedPreferences("eve", Context.MODE_PRIVATE)
+        val actuelle = prefs.getFloat("vitesse", Principale.VITESSE)
+        val nouvelle = when (v) {
+            "plus" -> actuelle + 0.15f
+            "moins" -> actuelle - 0.15f
+            "normale" -> Principale.VITESSE
+            else -> (v.toIntOrNull() ?: return "Choisis plus, moins, normale ou un pourcentage.") / 100f
+        }.coerceIn(0.6f, 2.5f)
+        prefs.edit().putFloat("vitesse", nouvelle).apply()
+        nouvelleVitesse(nouvelle)
+        return "Vitesse de la voix : ${Math.round(nouvelle * 100)} %."
     }
 
     private fun accesDnd(): Boolean = activite.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
