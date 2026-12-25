@@ -1,14 +1,19 @@
-# EVE : assistant vocal pour Fedora, basé sur Claude Code
+# Ève pour Fedora
+
+[← Accueil du projet](../README.md)
 
 Tu appuies sur Super+E, tu parles, EVE répond à voix haute. Rien ne tourne entre deux utilisations.
 
 ## Installer
 
-```
-./install.sh
+```sh
+mkdir -p ~/.app && cd ~/.app
+curl -fL https://github.com/MaXelDev/eve/releases/latest/download/eve-fedora.tar.gz | tar xz
+cd eve && ./install.sh
 ```
 
-Il faut Fedora avec GNOME, et Claude Code déjà connecté à ton compte. Les services (Notion, Google Agenda, Gmail…) passent par les connecteurs de ton compte claude.ai. Prévois environ 2,5 Go de disque pour les modèles et l'environnement Python, et 3 Go de mémoire libre pendant une conversation. Le script peut être relancé sans risque ; `./uninstall.sh` fait l'inverse et demande avant de mettre tes données à la corbeille.
+Il faut Fedora avec GNOME, et [Claude Code](https://code.claude.com/docs) déjà connecté à ton compte. Le raccourci pointe vers ce dossier : ne le déplace pas ensuite, ou relance `./install.sh`. Pour mettre à jour, relance les mêmes commandes : tes réglages sont dans `~/.config/eve` et ne bougent pas.
+ Les services (Notion, Google Agenda, Gmail…) passent par les connecteurs de ton compte claude.ai. Prévois environ 2,5 Go de disque pour les modèles et l'environnement Python, et 3 Go de mémoire libre pendant une conversation. Le script peut être relancé sans risque ; `./uninstall.sh` fait l'inverse et demande avant de mettre tes données à la corbeille.
 
 ## Utiliser
 
@@ -18,8 +23,8 @@ Il faut Fedora avec GNOME, et Claude Code déjà connecté à ton compte. Les se
 - « Merci, c'est tout » ou « stop » termine la conversation.
 - Après chaque réponse, EVE réécoute 8 secondes : continue à parler sans raccourci.
 - « Nouvelle conversation » repart de zéro. C'est automatique après 15 minutes.
-- « Lance le testeur sur NeXus » démarre un agent long à part, après ton « oui ». Une notification prévient à la fin ; « qu'a donné le testeur ? » lit le résultat.
-- « Combien il me reste de quota ? » donne le forfait Claude restant.
+- « Lance le testeur sur mon site » démarre un agent long à part, après ton « oui ». Une notification prévient à la fin ; « qu'a donné le testeur ? » lit le résultat.
+- « Combien il me reste de quota ? » donne le forfait Claude restant, si tu as ton propre script `~/.claude/hooks/quota.py` qui l'affiche.
 - « Retiens que… » et « oublie que… » modifient la mémoire longue.
 
 Toute action qui modifie un service est annoncée à voix haute et attend ton accord : « oui », « ouais », « vas-y », « carrément », « pas de souci »… « Non, plutôt vendredi » la corrige, et elle te l'annonce à nouveau. Cette annonce est construite par le programme à partir de l'action réelle. Un « oui » doit être entendu par les deux modèles de transcription : au banc, 320 bruits seuls et 120 refus n'ont donné aucun faux « oui ». Sans réponse claire, rien n'est fait.
@@ -93,7 +98,7 @@ Consignes précises : bases et champs exacts, réponse en une à trois phrases.
 
 Pour désactiver un agent : `desactives = ["gmail"]` dans la section `[agents]`.
 
-Pour un service sans connecteur (météo, ADE, TCL, n8n), ajoute plutôt une action dans `bin/pc` : une fonction, son nom dans `ACTIONS`, et une ligne dans `assistant/CLAUDE.md`.
+Pour un service sans connecteur (météo, transports, domotique), ajoute plutôt une action dans `bin/pc` : une fonction, son nom dans `ACTIONS`, et une ligne dans `assistant/CLAUDE.md`.
 
 ## Sécurité
 
@@ -118,7 +123,7 @@ Demandes comprises par Claude, sur 160 phrases en voix de synthèse : 96 % au ca
 ## Mesurer
 
 ```
-.venv/bin/python -m outils.mesurer 3
+.venv/bin/python -m outils.mesurer 3   # utilise ton quota Claude
 ```
 
 Résultats du 20 décembre 2026 (Core i5-1340P, Sonnet, trois essais chacun, réacteur affiché), pour la première demande d'une conversation, la plus lente :

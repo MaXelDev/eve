@@ -12,6 +12,7 @@ from pathlib import Path
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "eve"
 MEMOIRE = CONFIG / "memoire.md"
 CLAUDE = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+PROJETS = ("CodeProject", "Projets", "Projects", "projects", "dev", "src")  # dossiers de projets, dans le dossier personnel
 RAPPORTS = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "eve/agents"
 SON = "/usr/share/sounds/freedesktop/stereo/complete.oga"
 DOSSIERS = {"téléchargements": "DOWNLOAD", "documents": "DOCUMENTS", "images": "PICTURES", "musique": "MUSIC", "vidéos": "VIDEOS", "bureau": "DESKTOP"}
@@ -150,7 +151,7 @@ def en_cours(nom):
 
 def preparer_agent(nom, dossier):
     nom = trouver_agent(nom)
-    projets = {simple(d.name): d for d in (Path.home() / "CodeProject").glob("*/")}
+    projets = {simple(d.name): d for p in PROJETS for d in (Path.home() / p).glob("*/")}
     autres = {simple(d.name): d for motif in ("*/*/", "*/") for d in Path.home().glob(motif) if not d.relative_to(Path.home()).parts[0].startswith(".")}
     chemin = Path.home() / dossier.removeprefix("~/")
     if not chemin.is_dir():

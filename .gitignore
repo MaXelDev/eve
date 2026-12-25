@@ -1,4 +1,27 @@
+# Personnel ou secret : ne doit jamais être publié
+.env
+*.env
+*.jks
+*.keystore
+*.p12
+*.pem
+jeton
+memoire.md
+perso.md
+config.perso.toml
+*.log
+*.wav
+
+# Python
 .venv/
 __pycache__/
-*.wav
-tests/
+
+# Android
+.gradle/
+build/
+local.properties
+*.apk
+
+# Archives de version et tests locaux
+dist/
+fedora/tests/

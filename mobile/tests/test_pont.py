@@ -1,4 +1,4 @@
-"""Tests du pont, sur le PC : PYTHONPATH=../EVE python3 -m unittest discover -s tests"""
+"""Tests du pont, sur le PC : PYTHONPATH=../fedora python3 -m unittest discover -s tests"""
 import json
 import os
 import subprocess

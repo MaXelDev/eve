@@ -1,4 +1,4 @@
-"""Tests T001… de tests/PLAN.md. Tout est isolé dans un dossier temporaire, avec un faux `claude` et un port libre."""
+"""Tests du pont, de la garde et de `tel`. Tout est isolé dans un dossier temporaire, avec un faux `claude` et un port libre."""
 import http.client
 import json
 import os
@@ -15,7 +15,7 @@ from pathlib import Path
 from unittest import mock
 
 RACINE = Path(__file__).resolve().parent.parent
-EVE = RACINE.parent / "EVE"
+EVE = RACINE.parent / "fedora"
 TMP = Path(tempfile.mkdtemp(prefix="eve-mobile-test-"))
 for variable in ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR", "CLAUDE_CONFIG_DIR"):
     (TMP / variable).mkdir(mode=0o700)
@@ -457,7 +457,7 @@ class Deploiement(unittest.TestCase):
                 self.assertEqual(subprocess.run([shell, "-n", str(s)], timeout=10).returncode, 0, f"{shell} {s}")
 
     def test_t091_modules_deployes_suffisent(self):
-        texte = (RACINE / "pont/deployer.sh").read_text()
+        texte = (RACINE / "pont/assembler.sh").read_text()
         modules = texte.split("for m in ", 1)[1].split(";", 1)[0].split()
         d = Path(tempfile.mkdtemp(dir=TMP))
         (d / "eve").mkdir()

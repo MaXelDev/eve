@@ -13,7 +13,7 @@ modele_avis = "sherpa-onnx-streaming-zipformer-fr-kroko-2025-08-06"   # second a
 modele_vosk = "vosk-model-small-fr-0.22"
 # Mots favorisés à l'écoute, en plus du nom des agents. Ajoute ici ceux qu'elle entend mal.
 vocabulaire = [
-    "Claude Code", "Claude", "EVE", "Gmail", "Notion", "Drive", "Firefox", "Fedora", "Obsidian", "INSA",
+    "Claude Code", "Claude", "EVE", "Gmail", "Notion", "Drive", "Firefox", "Fedora", "Obsidian",
     "un TD", "un TP", "un CM", "quota", "téléchargements", "mets", "mets le", "mets la", "décale mon", "annule", "Ouais", "vas-y",
 ]
 
