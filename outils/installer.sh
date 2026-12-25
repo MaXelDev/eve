@@ -5,8 +5,8 @@ set -eu
 cd "$(dirname "$0")/.."
 P=fr.eve.mobile
 apk=appli/app/build/outputs/apk/release/app-release.apk
-[ -f "$apk" ] || outils/construire.sh
-adb install -r "$apk" | tail -1
+outils/construire.sh
+adb install -r "$apk"
 for p in android.permission.RECORD_AUDIO android.permission.READ_CONTACTS android.permission.CALL_PHONE \
          android.permission.SEND_SMS android.permission.POST_NOTIFICATIONS com.termux.permission.RUN_COMMAND; do
     adb shell pm grant $P $p

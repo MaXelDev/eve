@@ -7,12 +7,12 @@ import urllib.request
 from pathlib import Path
 
 etat = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "eve"
-requete = urllib.request.Request(
-    f"http://127.0.0.1:{(etat / 'port').read_text().strip()}/action",
-    json.dumps({"args": sys.argv[1:]}).encode(),
-    {"X-Eve": (etat / "jeton").read_text().strip()},
-)
 try:
+    requete = urllib.request.Request(
+        f"http://127.0.0.1:{(etat / 'port').read_text().strip()}/action",
+        json.dumps({"args": sys.argv[1:]}).encode(),
+        {"X-Eve": (etat / "jeton").read_text().strip()},
+    )
     with urllib.request.urlopen(requete, timeout=90) as r:
         print(json.load(r)["resultat"])
 except OSError as e:

@@ -28,6 +28,7 @@ from eve.voix import Decoupeur, nettoyer  # noqa: E402
 PORT = 8765
 REPOS = 300  # secondes sans demande avant d'arrêter Claude
 ETAT = config.dossier("XDG_STATE_HOME", ".local/state")
+VERROU_MEMOIRE = threading.Lock()
 MEMOIRE = config.dossier("XDG_CONFIG_HOME", ".config") / "memoire.md"
 EXCUSE = "Désolée, je n'arrive pas à joindre Claude."
 CHERCHE = ("Je regarde.", "Voyons ça.", "Une seconde.", "Je vérifie.")
@@ -134,15 +135,18 @@ def demander_accord(ech, outil, entree, lus):
 
 def memoire(action, fait):
     """`tel retenir` et `tel oublier`, gérés ici : la mémoire est lue par Claude à chaque conversation."""
-    MEMOIRE.parent.mkdir(parents=True, exist_ok=True)
-    lignes = MEMOIRE.read_text().splitlines() if MEMOIRE.exists() else []
-    if action == "retenir":
-        MEMOIRE.write_text("\n".join([*lignes, f"- {fait}"]) + "\n")
-        return "Retenu."
     mots = fait.lower().split()
-    gardees = [ligne for ligne in lignes if not all(m in ligne.lower() for m in mots)]
-    MEMOIRE.write_text("\n".join(gardees) + ("\n" if gardees else ""))
-    return f"{len(lignes) - len(gardees)} fait(s) oublié(s)."
+    if not mots:
+        return "Précise quoi."  # sans mot, « oublier » effacerait tout
+    with VERROU_MEMOIRE:
+        MEMOIRE.parent.mkdir(parents=True, exist_ok=True)
+        lignes = MEMOIRE.read_text().splitlines() if MEMOIRE.exists() else []
+        if action == "retenir":
+            MEMOIRE.write_text("\n".join([*lignes, f"- {fait}"]) + "\n")
+            return "Retenu."
+        gardees = [ligne for ligne in lignes if not all(m in ligne.lower() for m in mots)]
+        MEMOIRE.write_text("\n".join(gardees) + ("\n" if gardees else ""))
+        return f"{len(lignes) - len(gardees)} fait(s) oublié(s)."
 
 
 class Pont:
@@ -288,12 +292,15 @@ def serveur(pont, fichier, port=PORT):
             self.wfile.write(donnees)
 
         def do_POST(self):
-            if not secrets.compare_digest(self.headers.get("X-Eve", ""), fichier.read_text().strip()):
+            jeton = fichier.read_text().strip()
+            if not jeton or not secrets.compare_digest(self.headers.get("X-Eve", "").encode(errors="replace"), jeton.encode()):
                 return self.repondre(403, {"erreur": "jeton"})
             try:
                 corps = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
             except ValueError:
                 return self.repondre(400, {"erreur": "json"})
+            if not isinstance(corps, dict) or not isinstance(corps.get("args", []), list):
+                return self.repondre(400, {"erreur": "format"})
             chemin = self.path
             if chemin == "/etat":
                 # L'appli s'ouvre : Claude démarre pendant que l'utilisateur parle.
@@ -316,7 +323,8 @@ def serveur(pont, fichier, port=PORT):
                         pont.cerveau.interrompre()
                 return self.repondre(200, {"ok": True})
             if chemin == "/demande":
-                return self.demande(str(corps.get("texte", "")).strip())
+                texte = str(corps.get("texte") or "").strip()
+                return self.demande(texte) if texte else self.repondre(400, {"erreur": "vide"})
             return self.repondre(404, {"erreur": "inconnu"})
 
         def demande(self, texte):
@@ -364,9 +372,9 @@ def main():
     ETAT.mkdir(parents=True, exist_ok=True)
     os.umask(0o077)
     fichier = ETAT / "jeton"
-    if len(sys.argv) > 1:
+    if sys.argv[1:] and sys.argv[1]:
         fichier.write_text(sys.argv[1])
-    elif not fichier.exists():
+    elif not fichier.exists() or not fichier.read_text().strip():
         fichier.write_text(secrets.token_urlsafe(24))
     (ETAT / "port").write_text(str(PORT))
     try:

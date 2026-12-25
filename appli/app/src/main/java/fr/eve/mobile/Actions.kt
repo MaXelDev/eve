@@ -61,6 +61,7 @@ class Actions(private val activite: Activity, private val nouvelleVitesse: (Floa
     private fun reveil(r: List<String>): String {
         val heure = r.getOrNull(0)?.toIntOrNull() ?: return "Donne l'heure : tel reveil HEURE MINUTES \"nom\"."
         val minute = r.getOrNull(1)?.toIntOrNull() ?: 0
+        if (heure !in 0..23 || minute !in 0..59) return "Heure invalide."
         val i = Intent(AlarmClock.ACTION_SET_ALARM)
             .putExtra(AlarmClock.EXTRA_HOUR, heure).putExtra(AlarmClock.EXTRA_MINUTES, minute)
             .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
@@ -140,7 +141,7 @@ class Actions(private val activite: Activity, private val nouvelleVitesse: (Floa
         val pm = activite.packageManager
         val applis = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
             .map { it.loadLabel(pm).toString() to it.activityInfo.packageName }
-        val cherche = simple(nom)
+        val cherche = simple(nom).ifEmpty { return "Donne le nom de l'appli." }
         val trouvee = applis.firstOrNull { simple(it.first) == cherche } ?: applis.firstOrNull { simple(it.first).contains(cherche) }
             ?: return "Introuvable. Applis : " + applis.map { it.first }.sorted().joinToString(", ")
         val i = pm.getLaunchIntentForPackage(trouvee.second) ?: return "Impossible d'ouvrir ${trouvee.first}."
@@ -178,9 +179,13 @@ class Actions(private val activite: Activity, private val nouvelleVitesse: (Floa
             arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER),
             null, null, null,
         )?.use { c -> while (c.moveToNext()) trouves += c.getString(0).orEmpty() to c.getString(1).orEmpty() }
-        val cherche = simple(nom)
-        val exacts = trouves.filter { simple(it.first) == cherche }.ifEmpty { trouves.filter { simple(it.first).contains(cherche) } }
+        val cherche = simple(nom).ifEmpty { return null to "Aucun contact « $nom »." }
+        // « Paul » vaut pour « Paul Martin », jamais pour « Jean-Paul » : l'utilisateur a dit oui à « Paul ».
+        val exacts = trouves.filter { simple(it.first) == cherche }.ifEmpty { trouves.filter { simple(it.first).startsWith("$cherche ") } }
         val noms = exacts.map { it.first }.distinct()
+        val proches = if (noms.isEmpty()) trouves.map { it.first }.filter { simple(it).contains(cherche) }.distinct() else emptyList()
+        if (proches.isNotEmpty())
+            return null to "Aucun contact « $nom » exactement. Proches : ${proches.take(6).joinToString(", ")}. Demande lequel, puis refais avec son nom complet."
         return when {
             noms.size == 1 -> exacts.first().second to noms.first()
             noms.isEmpty() -> null to "Aucun contact « $nom »."
