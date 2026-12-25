@@ -1,0 +1,15 @@
+#!/data/data/com.termux/files/usr/bin/python3 -I
+"""Vérifie chaque commande Bash de Claude : seul « tel … » passe, et bash ne doit rien pouvoir y réécrire
+(enchaînement, substitution, motif, accolades, tilde, commentaire) : ce qui est annoncé est ce qui est fait."""
+import json
+import re
+import sys
+
+try:
+    commande = str(json.load(sys.stdin)["tool_input"]["command"])
+except (ValueError, KeyError, TypeError):
+    commande = ""  # illisible : refusé, car seul le code 2 bloque
+MOT = r"""(?:[\w.,:/%+@-]+|"[^";&|<>`$\\\n]*"|'[^';&|<>`$\\\n]*')"""
+if not re.fullmatch(rf"tel [a-z]+(?: +{MOT})*", commande.strip()):
+    print("Refusé : seule la commande « tel ACTION » est autorisée, chaque texte entre guillemets, sans ; & | < > $ ni retour à la ligne.", file=sys.stderr)
+    sys.exit(2)
