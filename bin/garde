@@ -8,6 +8,8 @@ try:
     commande = str(json.load(sys.stdin)["tool_input"]["command"])
 except (ValueError, KeyError, TypeError):
     commande = ""  # illisible : refusé, car seul le code 2 bloque
-if not re.fullmatch(r"pc [a-z]+( [^;&|<>`$\\\n]*)?", commande.strip()):
-    print("Refusé : seule la commande « pc ACTION » est autorisée, sans ; & | < > $ ni retour à la ligne.", file=sys.stderr)
+# Texte libre seulement entre guillemets : bash ne réécrit rien (motif, accolades, tilde, commentaire).
+MOT = r"""(?:[\w.,:/%+@-]+|"[^";&|<>`$\\\n]*"|'[^';&|<>`$\\\n]*')"""
+if not re.fullmatch(rf"pc [a-z]+(?: +{MOT})*", commande.strip()):
+    print("Refusé : seule la commande « pc ACTION » est autorisée, chaque texte entre guillemets, sans ; & | < > $ ni retour à la ligne.", file=sys.stderr)
     sys.exit(2)
