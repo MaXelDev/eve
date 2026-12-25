@@ -1,16 +1,18 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # Prépare Termux pour Ève : Python, Claude Code et le pont. À lancer dans Termux ; peut être relancé (mise à jour).
 set -euo pipefail
+
+installer() {   # fonction lue en entier avant de démarrer : avec « curl | bash », rien ne peut avaler la suite
 archive=${EVE_ARCHIVE:-https://github.com/MaXelDev/eve/releases/latest/download/eve-termux.tar.gz}
 
 [ -d /data/data/com.termux ] || { echo "À lancer dans Termux, sur le téléphone."; exit 1; }
 [ "$(uname -m)" = aarch64 ] || { echo "Il faut un téléphone ARM 64 bits."; exit 1; }
 t=$(mktemp -d)
-trap 'rm -rf "$t"' EXIT
+trap 'rm -rf "$t"' EXIT   # t reste global pour ce nettoyage
 
 echo "1/4 Paquets Termux…"
-pkg install -y python nodejs-lts glibc-repo
-pkg install -y glibc-runner   # vient du dépôt ajouté par glibc-repo
+pkg install -y -o Dpkg::Options::=--force-confold python nodejs-lts glibc-repo
+pkg install -y -o Dpkg::Options::=--force-confold glibc-runner   # vient du dépôt ajouté par glibc-repo
 pip install -q num2words
 
 echo "2/4 Claude Code (environ 350 Mo une fois installé)…"
@@ -42,3 +44,6 @@ termux-reload-settings 2>/dev/null || true
 claude --version
 echo
 echo "Terminé. Première fois : tape « claude », puis /login, pour connecter ton compte. Ensuite, ouvre l'appli Ève."
+}
+
+installer </dev/null
